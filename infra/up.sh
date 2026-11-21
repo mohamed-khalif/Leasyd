@@ -32,9 +32,16 @@ if [[ -n "${DOMAIN:-}" ]] || exists obs-dns; then
   infra/deploy-dns.sh ${DOMAIN:+"$DOMAIN"}
 fi
 
-step "data, tenants and logins (obs-state)"
-aws cloudformation deploy --stack-name obs-state --template-file infra/state.yaml \
-  --tags project=obs phase=state --no-fail-on-empty-changeset
+if exists obs-phaseU1 && ! exists obs-state; then
+  # An account from before obs-state: its data, tables and logins are already there (obs-phaseU1 and
+  # retained resources). Creating obs-state would collide with them, and an empty obs-state would make
+  # the API deploy lose the logins, so leave it.
+  step "data, tenants and logins: kept where they are (obs-phaseU1; this account has no obs-state)"
+else
+  step "data, tenants and logins (obs-state)"
+  aws cloudformation deploy --stack-name obs-state --template-file infra/state.yaml \
+    --tags project=obs phase=state --no-fail-on-empty-changeset
+fi
 
 step "roles, boundary, budget (obs-phase0)"
 aws cloudformation deploy --stack-name obs-phase0 --template-file infra/phase0-foundation.yaml \
