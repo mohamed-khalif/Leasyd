@@ -2,7 +2,7 @@
 # Takes the platform down. Needs admin credentials.
 #
 #   infra/down.sh                 deletes the compute stacks (API, ingest, compaction, queries, web app,
-#                                 canary, roles). Kept: customer data, tenants, API keys, logins
+#                                 AI SRE, investigations, marketing site, canary, roles). Kept: customer data, tenants, API keys, logins
 #                                 (obs-state) and the domain (obs-dns). infra/up.sh brings it back
 #                                 with everything reconnected; customers' keys keep working.
 #   infra/down.sh --delete-data   also deletes every tenant's data, streams and API keys, all logins
@@ -49,6 +49,14 @@ if [[ "${CONFIRM:-}" != "$ACCOUNT" ]]; then
 fi
 
 # ---- compute stacks, newest first (each depends only on stacks deleted after it)
+delete_stack obs-soak             # test tools
+SITE_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-site \
+  --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text 2>/dev/null || true)"
+[[ -n "$SITE_BUCKET" && "$SITE_BUCKET" != None ]] && empty_bucket "$SITE_BUCKET"
+delete_stack obs-site             # the marketing site (infra/deploy-site.sh brings it back)
+delete_stack obs-phaseI1          # automatic investigations (their records stay in obs-state's bucket and table)
+delete_stack obs-phaseAI          # the AI SRE (conversations stay)
+delete_stack obs-phaseH1          # the hot store, if still there
 empty_bucket "obs-web-${ACCOUNT}-${REGION}"
 delete_stack obs-phaseT6          # test tools
 delete_stack obs-phaseD1          # demo tenant data
@@ -65,6 +73,7 @@ empty_bucket "obs-athena-results-${ACCOUNT}-${REGION}"
 delete_stack obs-phase1           # test tools; its Athena table is in phase 2's database
 delete_stack obs-phase2
 empty_bucket "obs-artifacts-${ACCOUNT}-${REGION}"
+delete_stack obs-phaseE1          # the email sender (its DNS records leave the zone with it)
 delete_stack obs-phase0
 
 if [[ -z "$DELETE_DATA" ]]; then

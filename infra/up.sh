@@ -48,6 +48,10 @@ step "query engine and query API (obs-phase4)"
 infra/deploy-phase4.sh --no-fail-on-empty-changeset
 step "synthetic checks (obs-phaseS1; before the API, whose routes use it)"
 infra/deploy-phaseS1.sh --no-fail-on-empty-changeset
+if exists obs-dns; then
+  step "email sender (obs-phaseE1; before alerts and investigations, which send from it)"
+  infra/deploy-phaseE1.sh --no-fail-on-empty-changeset
+fi
 step "alerts (obs-phaseA1; before the API, whose routes use it)"
 infra/deploy-phaseA1.sh --no-fail-on-empty-changeset
 step "ingest API (obs-phaseT2)"
@@ -58,6 +62,10 @@ infra/deploy-phaseT5.sh --no-fail-on-empty-changeset
 step "reconnect existing tenants to the API"
 infra/tenant.sh restore
 
+step "AI SRE (obs-phaseAI) and automatic investigations (obs-phaseI1)"
+infra/deploy-phaseAI.sh --no-fail-on-empty-changeset
+infra/deploy-phaseI1.sh --no-fail-on-empty-changeset
+infra/deploy-phaseA1.sh --no-fail-on-empty-changeset     # again: firing rules now start investigations
 step "canary and alarms (obs-phaseT7)"
 infra/deploy-phaseT7.sh --no-fail-on-empty-changeset
 step "web app (obs-phaseW1)"
