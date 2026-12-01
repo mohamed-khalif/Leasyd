@@ -66,4 +66,4 @@ aws cloudformation package \
 aws cloudformation deploy --stack-name obs-phaseS1 \
   --template-file infra/phaseS1-synthetics.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=S1 \
-  --parameter-overrides "BrowserImageUri=${IMAGE}" "$@"
+  --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" "$@"

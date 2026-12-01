@@ -9,6 +9,11 @@ Description: >
   Deploy with infra/deploy-phaseA1.sh.
 
 Parameters:
+  Monitoring:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Leasyd's own operational alarms (emailed through the obs-alerts topic). Off unless MONITORING=1 (infra/up.sh); the budget alert is separate (obs-phase0).
   InvestigatorFunction:
     Type: String
     Default: ""
@@ -21,6 +26,9 @@ Parameters:
     Type: String
     Default: ""
     Description: SES sender (obs-phaseE1 output EmailFrom). Set, alerts to the account's own users go by SES at once; else every email channel confirms through SNS.
+
+Conditions:
+  MonitoringOn: !Equals [!Ref Monitoring, "true"]
 
 Resources:
   Role:
@@ -145,6 +153,7 @@ Resources:
 
   ErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-alerts-errors
       AlarmDescription: The alerts function failed in 3 of the last 5 minutes; customers may not be told of failures.

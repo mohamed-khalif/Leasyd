@@ -10,9 +10,17 @@ Description: >
   Deploy with infra/deploy-phaseS1.sh, before obs-phaseT2 (whose routes invoke the API function).
 
 Parameters:
+  Monitoring:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Leasyd's own operational alarms (emailed through the obs-alerts topic). Off unless MONITORING=1 (infra/up.sh); the budget alert is separate (obs-phase0).
   BrowserImageUri:
     Type: String
     Description: The browser-check image (repository@sha256:digest), from infra/deploy-phaseS1.sh
+
+Conditions:
+  MonitoringOn: !Equals [!Ref Monitoring, "true"]
 
 Resources:
   # Encrypts the secrets of checks (passwords, tokens), each under the context {tenant, check}, so a
@@ -286,6 +294,7 @@ Resources:
   # Our own failures (not customers' failing checks, which are their data).
   TickErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-synthetics-tick-errors
       AlarmDescription: The synthetic-check scheduler failed 3 minutes in a row; customers' checks are not running.
@@ -303,6 +312,7 @@ Resources:
 
   RunErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-synthetics-run-errors
       AlarmDescription: Synthetic-check runner invocations failed in 3 of the last 5 minutes (results not recorded).
@@ -321,6 +331,7 @@ Resources:
 
   BrowserErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-synthetics-browser-errors
       AlarmDescription: The browser for browser checks failed to run in 3 of the last 5 minutes (checks report "the browser could not run").

@@ -8,6 +8,11 @@ Description: >
   InvestigationQueue), obs-phaseT2. Deploy with infra/deploy-phaseI1.sh.
 
 Parameters:
+  Monitoring:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Leasyd's own operational alarms (emailed through the obs-alerts topic). Off unless MONITORING=1 (infra/up.sh); the budget alert is separate (obs-phase0).
   ApiId:
     Type: String
     Description: obs-phaseT2 output ApiId.
@@ -43,6 +48,9 @@ Parameters:
     Type: String
     Default: ""
     Description: The SES sender (obs-phaseE1 output EmailFrom) for investigation emails to the account's own users; empty = those email channels fail over.
+
+Conditions:
+  MonitoringOn: !Equals [!Ref Monitoring, "true"]
 
 Resources:
   DeadLetters:
@@ -214,6 +222,7 @@ Resources:
 
   DeadLettersAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-investigations-dead-letters
       AlarmDescription: "Investigation messages that failed every attempt (obs-investigations-dlq). Their investigations are marked failed; look at /aws/lambda/obs-investigator-worker."
@@ -230,6 +239,7 @@ Resources:
 
   ErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-investigator-errors
       AlarmDescription: "obs-investigator (alerts and webhooks opening investigations): 3 or more errors in 5 minutes."

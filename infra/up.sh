@@ -8,6 +8,9 @@
 #   DOMAIN=leasyd.com infra/up.sh           also the product's domain (see infra/deploy-dns.sh)
 #   TEST_TOOLS=1 infra/up.sh                also the load generator and Athena workgroup (dev accounts)
 #   DEMO=1 infra/up.sh                      also a "leasyd-demo" tenant with demo data (obs-phaseD1; on request only)
+#   MONITORING=1 infra/up.sh                also Leasyd's own monitoring: the canary and its alarms (obs-phaseT7)
+#                                           and the operational alarms emailed through obs-alerts. Without it,
+#                                           only the AWS budget alert emails you.
 #
 # infra/down.sh takes it down again. Tenants, keys, data and logins live in obs-state and survive
 # a down/up: the "restore" step below reconnects them to the recreated API.
@@ -73,8 +76,10 @@ step "AI SRE (obs-phaseAI) and automatic investigations (obs-phaseI1)"
 infra/deploy-phaseAI.sh --no-fail-on-empty-changeset
 infra/deploy-phaseI1.sh --no-fail-on-empty-changeset
 infra/deploy-phaseA1.sh --no-fail-on-empty-changeset     # again: firing rules now start investigations
-step "canary and alarms (obs-phaseT7)"
-infra/deploy-phaseT7.sh --no-fail-on-empty-changeset
+if [[ -n "${MONITORING:-}" ]]; then
+  step "canary and alarms (obs-phaseT7)"
+  infra/deploy-phaseT7.sh --no-fail-on-empty-changeset
+fi
 step "web app (obs-phaseW1)"
 infra/deploy-phaseW1.sh --no-fail-on-empty-changeset
 

@@ -23,4 +23,4 @@ aws cloudformation package \
 aws cloudformation deploy --stack-name obs-phaseI1 \
   --template-file infra/phaseI1-investigator.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=I1 \
-  --parameter-overrides "ApiId=${API_ID}" ${EXTRA[@]+"${EXTRA[@]}"} "$@"
+  --parameter-overrides "ApiId=${API_ID}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" ${EXTRA[@]+"${EXTRA[@]}"} "$@"

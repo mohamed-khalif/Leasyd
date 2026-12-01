@@ -8,6 +8,11 @@ Description: >
   which builds and uploads the Lambda code.
 
 Parameters:
+  Monitoring:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Leasyd's own operational alarms (emailed through the obs-alerts topic). Off unless MONITORING=1 (infra/up.sh); the budget alert is separate (obs-phase0).
   AlertEmail:
     Type: String
     Default: AWSkhalif@gmail.com
@@ -49,6 +54,7 @@ Parameters:
       29 Sep 2026, where obs-phase1 made it). infra/deploy-phase2.sh works this out.
 
 Conditions:
+  MonitoringOn: !Equals [!Ref Monitoring, "true"]
   OwnsGlueDatabase: !Equals [!Ref CreateGlueDatabase, "true"]
 
 Resources:
@@ -300,6 +306,7 @@ Resources:
 
   AlertTopic:
     Type: AWS::SNS::Topic
+    Condition: MonitoringOn
     Properties:
       TopicName: obs-alerts
       Subscription:
@@ -314,6 +321,7 @@ Resources:
   # missed a real stuck chunk: it was retried and failed for over an hour.
   StuckCompactionAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-compaction-stuck
       AlarmDescription: "Raw _incoming/ logs data (any tenant) older than 95 min (normally <= ~80: compacted 10-25 min after its hour), or the dispatcher is not running."
@@ -332,6 +340,7 @@ Resources:
 
   StuckCompactionTracesAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-compaction-stuck-traces
       AlarmDescription: "Raw _incoming/ traces data (any tenant) older than 95 min (normally <= ~80: compacted 10-25 min after its hour), or the dispatcher is not running."
@@ -350,6 +359,7 @@ Resources:
 
   StuckCompactionMetricsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-compaction-stuck-metrics
       AlarmDescription: "Raw _incoming/ metrics data (any tenant) older than 95 min (normally <= ~80: compacted 10-25 min after its hour), or the dispatcher is not running."
@@ -368,6 +378,7 @@ Resources:
 
   WorkerErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-compaction-worker-errors
       AlarmDescription: "A compaction chunk failed (it is retried every 15 min; repeated failures leave that hour uncompacted)."
@@ -385,6 +396,7 @@ Resources:
 
   DispatcherErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-compaction-dispatcher-errors
       AlarmDescription: "The compaction dispatcher failed."
@@ -402,6 +414,7 @@ Resources:
 
   SealerErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-day-sealer-errors
       AlarmDescription: "The day/hour filter sealer failed (ID lookups fall back to per-file blooms)."
@@ -419,6 +432,7 @@ Resources:
 
   FastLaneFailedAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: MonitoringOn
     Properties:
       AlarmName: obs-fastlane-failed
       AlarmDescription: "A raw file failed fast-lane indexing after retries; it is searchable only once compacted. See queue obs-fastlane-failed and infra/redrive-fastlane.py."

@@ -18,6 +18,8 @@ EMAIL_FROM="$(aws cloudformation describe-stacks --stack-name obs-phaseE1 \
 # Automatic investigations (obs-phaseI1), when deployed: firing rules hand over to obs-investigator.
 aws cloudformation describe-stacks --stack-name obs-phaseI1 >/dev/null 2>&1 && APP_ARGS+=("InvestigatorFunction=obs-investigator")
 
+APP_ARGS+=("Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)")   # Leasyd's own alarm: MONITORING=1
+
 rm -rf services/alerts/build && mkdir -p services/alerts/build
 pip install -q --target services/alerts/build --only-binary=:all: --implementation cp --python-version 3.12 \
   --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 -r services/ingest/requirements.txt
