@@ -684,6 +684,8 @@ def test_records_leasyd_could_never_show_are_refused_and_reported(fh, monkeypatc
     assert len(doc["resourceLogs"][0]["scopeLogs"][0]["logRecords"]) == 2          # the good one and the one with no time
     # protobuf senders get the same, as an ExportLogsServiceResponse
     pb = logs_pb()
+    for r in pb.resource_logs[0].scope_logs[0].log_records:      # recent, whatever day the test runs
+        r.time_unix_nano = ok
     pb.resource_logs[0].scope_logs[0].log_records[0].time_unix_nano = millis
     out = ingest.handler(event(pb.SerializeToString()), None)
     resp = ingest.ExportLogsServiceResponse()

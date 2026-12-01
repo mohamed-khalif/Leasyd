@@ -206,6 +206,7 @@ def test_every_series_has_service_name_and_labels_match_by_either_spelling(count
 
 
 def test_direct_invocation_for_alerts(counters, monkeypatch):
+    monkeypatch.setattr(query, "RETENTION_DAYS", 10000)       # the data is from 2026-09-26, whatever day the test runs
     monkeypatch.setattr(query, "_invoke_worker", query.run_worker)
     out = query.handler({"tenant": "acme", "promql": "sum by (route) (increase(reqs[5m]))", "time": T10 + 300}, None)
     assert out["data"]["resultType"] == "vector" and {r["metric"]["route"] for r in out["data"]["result"]} == {"/a", "/b"}
