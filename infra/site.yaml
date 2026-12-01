@@ -17,12 +17,21 @@ Parameters:
     AllowedValues: ["true", "false"]
     Description: true once the domain's DNS delegates www.<domain> to this stack's zone.
 
+  WwwZoneId:
+    Type: String
+    Default: ""
+    Description: >
+      The www.<domain> zone kept from an earlier obs-site (it survives the stack, and the domain's DNS
+      delegates to its name servers). Empty = this stack creates it. infra/deploy-site.sh fills it in.
+
 Conditions:
   Certificate: !Equals [!Ref IssueCertificate, "true"]
+  NewZone: !Equals [!Ref WwwZoneId, ""]
 
 Resources:
   WwwZone:
     Type: AWS::Route53::HostedZone
+    Condition: NewZone
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -38,7 +47,7 @@ Resources:
       DomainName: !Sub "www.${DomainName}"
       ValidationMethod: DNS
       DomainValidationOptions:
-        - { DomainName: !Sub "www.${DomainName}", HostedZoneId: !Ref WwwZone }
+        - { DomainName: !Sub "www.${DomainName}", HostedZoneId: !If [NewZone, !Ref WwwZone, !Ref WwwZoneId] }
       Tags:
         - { Key: project, Value: obs }
 
@@ -146,7 +155,7 @@ Resources:
     Type: AWS::Route53::RecordSet
     Condition: Certificate
     Properties:
-      HostedZoneId: !Ref WwwZone
+      HostedZoneId: !If [NewZone, !Ref WwwZone, !Ref WwwZoneId]
       Name: !Sub "www.${DomainName}"
       Type: A
       AliasTarget:
@@ -156,7 +165,8 @@ Resources:
 Outputs:
   DomainName:
     Value: !Ref DomainName
-  NameServers:
+  NameServers:   # a kept zone's: infra/deploy-site.sh reads them from Route 53
+    Condition: NewZone
     Value: !Join [" ", !GetAtt WwwZone.NameServers]
   BucketName:
     Value: !Ref SiteBucket

@@ -18,9 +18,16 @@ Parameters:
   BrowserImageUri:
     Type: String
     Description: The browser-check image (repository@sha256:digest), from infra/deploy-phaseS1.sh
+  SecretsKeyArn:
+    Type: String
+    Default: ""
+    Description: >
+      The checks' secrets key kept from an earlier obs-phaseS1 (alias/obs-checks; it survives the stack,
+      so stored secrets stay readable). Empty = this stack creates it. infra/deploy-phaseS1.sh fills it in.
 
 Conditions:
   MonitoringOn: !Equals [!Ref Monitoring, "true"]
+  NewSecretsKey: !Equals [!Ref SecretsKeyArn, ""]
 
 Resources:
   # Encrypts the secrets of checks (passwords, tokens), each under the context {tenant, check}, so a
@@ -28,6 +35,7 @@ Resources:
   # secrets could never be read again.
   SecretsKey:
     Type: AWS::KMS::Key
+    Condition: NewSecretsKey
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -45,6 +53,7 @@ Resources:
 
   SecretsKeyAlias:
     Type: AWS::KMS::Alias
+    Condition: NewSecretsKey
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties: { AliasName: alias/obs-checks, TargetKeyId: !Ref SecretsKey }
@@ -88,7 +97,7 @@ Resources:
                 Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
               - Effect: Allow     # save secrets; decrypt them for "run now" and "test"
                 Action: [kms:Encrypt, kms:Decrypt]
-                Resource: !GetAtt SecretsKey.Arn
+                Resource: !If [NewSecretsKey, !GetAtt SecretsKey.Arn, !Ref SecretsKeyArn]
               - Effect: Allow     # browser checks' "test" and "run now"; alerts, told of "run now" results
                 Action: lambda:InvokeFunction
                 Resource: [!GetAtt BrowserFunction.Arn, !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-alerts"]
@@ -142,7 +151,7 @@ Resources:
                 Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
               - Effect: Allow
                 Action: kms:Decrypt
-                Resource: !GetAtt SecretsKey.Arn
+                Resource: !If [NewSecretsKey, !GetAtt SecretsKey.Arn, !Ref SecretsKeyArn]
               - Effect: Allow     # the browser; alerts (obs-phaseA1), told of each recorded run
                 Action: lambda:InvokeFunction
                 Resource: [!GetAtt BrowserFunction.Arn, !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-alerts"]

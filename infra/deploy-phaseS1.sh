@@ -63,7 +63,19 @@ aws cloudformation package \
   --template-file infra/phaseS1-synthetics.yaml \
   --s3-bucket "$ARTIFACTS" --s3-prefix phaseS1 \
   --output-template-file infra/phaseS1-synthetics.packaged.yaml
+# The checks' secrets key outlives the stack (DeletionPolicy Retain). A stack that already has one keeps
+# it as it is; a new stack (none, or one a failed first deploy left in REVIEW_IN_PROGRESS) reuses the key
+# kept from before, if there is one, so the secrets it encrypted still decrypt.
+STATUS="$(aws cloudformation describe-stacks --stack-name obs-phaseS1 --query "Stacks[0].StackStatus" --output text 2>/dev/null || true)"
+if [[ -n "$STATUS" && "$STATUS" != REVIEW_IN_PROGRESS ]]; then
+  KEY_ARN="$(aws cloudformation describe-stacks --stack-name obs-phaseS1 \
+    --query "Stacks[0].Parameters[?ParameterKey=='SecretsKeyArn'].ParameterValue" --output text 2>/dev/null || true)"
+else
+  KEY_ARN="$(aws kms describe-key --key-id alias/obs-checks --query KeyMetadata.Arn --output text 2>/dev/null || true)"
+fi
+[[ "$KEY_ARN" == None ]] && KEY_ARN=""
 aws cloudformation deploy --stack-name obs-phaseS1 \
   --template-file infra/phaseS1-synthetics.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=S1 \
-  --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" "$@"
+  --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" \
+  "SecretsKeyArn=${KEY_ARN}" "$@"
