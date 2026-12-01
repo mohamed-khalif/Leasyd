@@ -1,7 +1,9 @@
 // Settings come from /config.json at runtime (written by the deploy script),
 // so one build works in any environment.
 // ingestUrl: where customers' OpenTelemetry SDKs send data (the API's public name), for Settings.
-export type Config = { region: string; userPoolId: string; clientId: string; apiBase: string; ingestUrl?: string; mock?: boolean };
+// playground: the demo account is deployed (obs-phaseD1), so the sign-in page offers "Try Playground".
+export type Config = { region: string; userPoolId: string; clientId: string; apiBase: string; ingestUrl?: string; mock?: boolean; playground?: boolean };
+export const hasPlayground = () => Boolean(config?.playground || config?.mock);
 
 let config: Config | null = null;
 

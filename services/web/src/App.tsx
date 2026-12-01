@@ -3,7 +3,7 @@ import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useSt
 import { ApiError, me } from "./api";
 import { idToken, isDemo, signOut, startDemo } from "./auth";
 import { isIdle, useIdleSignOut } from "./idle";
-import { getConfig } from "./config";
+import { getConfig, hasPlayground } from "./config";
 import { Shell } from "./Shell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SignIn } from "./pages/SignIn";
@@ -104,7 +104,7 @@ export function App() {
     setMeError(null);
     // #/playground (the website's and emails' "Try Playground"; #/demo too): the demo account, read-only,
     // no sign-up, starting on the AI agents page.
-    if (/^#\/(playground|demo)\b/.test(location.hash)) {
+    if (/^#\/(playground|demo)\b/.test(location.hash) && hasPlayground()) {
       if (!isDemo()) {
         try {
           signOut();

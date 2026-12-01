@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { signup } from "../api";
 import { forgotPassword, resetPassword, signIn } from "../auth";
 import { IconLogo } from "../icons";
+import { hasPlayground } from "../config";
 
 // signin: email + password. new-password: first sign-in with an invitation's temporary password.
 // forgot: email -> Cognito emails a code. reset: code + new password, then signed in.
@@ -127,7 +128,7 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
             : <button className="btn primary" disabled={busy}>{busy ? button[1] : button[0]}</button>}
           {step === "signin" && <button type="button" className="linkbtn" onClick={() => go("forgot")}>Forgot password?</button>}
           {step === "signin" && <span className="faint signin-alt">New to Leasyd? <button type="button" className="linkbtn" onClick={() => go("signup")}>Create an account</button></span>}
-          {(step === "signin" || step === "signup") && <span className="faint signin-alt">Just looking?{" "}
+          {(step === "signin" || step === "signup") && hasPlayground() && <span className="faint signin-alt">Just looking?{" "}
             <a href="#/playground" onClick={(e) => { e.preventDefault(); window.location.hash = "/playground"; props.onSignedIn(); }}>Try Playground</a></span>}
           {step === "signup" && <span className="faint signin-alt">By creating an account you agree to the{" "}
             <a href="https://www.leasyd.com/terms" target="_blank" rel="noreferrer">Terms of Service</a> and{" "}

@@ -40,7 +40,8 @@ cp examples/kubernetes/leasyd-k8s.sh examples/kubernetes/agent.yaml examples/kub
   examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml services/web/dist/install/kubernetes/
 cat > services/web/dist/config.json <<JSON
 { "region": "${AWS_DEFAULT_REGION}", "userPoolId": "$(out "$LOGINS" UserPoolId)",
-  "clientId": "$(out "$LOGINS" AppClientId)", "apiBase": "", "ingestUrl": "$(out obs-phaseT2 IngestEndpoint)" }
+  "clientId": "$(out "$LOGINS" AppClientId)", "apiBase": "", "ingestUrl": "$(out obs-phaseT2 IngestEndpoint)",
+  "playground": $({ [[ -n "${DEMO:-}" ]] || aws cloudformation describe-stacks --stack-name obs-phaseD1 >/dev/null 2>&1; } && echo true || echo false) }
 JSON
 
 # Hashed assets can be cached for a year; the page and its settings never. Old assets are kept (no
