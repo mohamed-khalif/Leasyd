@@ -100,5 +100,6 @@ cat >&2 <<EOF
 Leasyd is up.
   Ingest endpoint (for customers): $(out obs-phaseT2 IngestEndpoint)
   Web app:                         $(out obs-phaseW1 WebUrl)
-Alarm emails go to the obs-alerts topic: on a first run, confirm the subscription email AWS sends.
+$(if [[ -n "${MONITORING:-}" ]]; then echo "Alarm emails go to the obs-alerts topic: on a first run, confirm the subscription email AWS sends."
+  else echo "Monitoring is off (MONITORING=1 turns it on); the AWS budget alert emails you."; fi)
 EOF
