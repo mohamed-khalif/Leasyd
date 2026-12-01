@@ -12,7 +12,10 @@ Data access: every tool goes through obs-query (or the tenant's own settings ite
 signed-in user's tenant, which comes only from the token. The model never chooses the tenant and
 has no tool that changes anything.
 
-Claude: Claude (CLAUDE_MODEL, Opus 5.5 by default) on Amazon Bedrock (the Messages API endpoint,
+The model: MODEL_API=converse uses any model on Bedrock's Converse API (MODEL_ID, e.g. Moonshot's
+moonshotai.kimi-k2.5) through converse.py (services/shared), with no thinking display or caching.
+Otherwise (MODEL_API=anthropic):
+Claude: Claude (MODEL_ID / CLAUDE_MODEL, Opus 5.5 by default) on Amazon Bedrock (the Messages API endpoint,
 "Mantle"; this function's IAM role, SigV4; BEDROCK_REGION), or, when an Anthropic API key is stored in
 SSM (ANTHROPIC_KEY_PARAM, a SecureString; for testing while Bedrock isn't available), the Claude API
 directly with the same model (without the "anthropic." prefix) and server-side refusal fallback; adaptive thinking with progress updates
@@ -38,7 +41,8 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-MODEL = os.environ.get("CLAUDE_MODEL", "anthropic.claude-opus-5-5")     # empty = the AI SRE is off
+MODEL = os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", "anthropic.claude-opus-5-5")   # empty = the AI SRE is off
+MODEL_API = os.environ.get("MODEL_API", "anthropic")   # anthropic (Claude) | converse (any Bedrock model, e.g. Kimi)
 BEDROCK_REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 BUCKET = os.environ.get("BUCKET", "")
 TABLE = os.environ.get("TENANTS_TABLE", "obs-tenants")
@@ -629,7 +633,30 @@ def _viewer_session(claims):
 STOP = "Stop investigating now: answer with what you have found so far, and say what you would check next."
 
 
+class _Answer:
+    """A Converse answer, shaped as the Messages API's response object (run_turn reads it alike)."""
+    def __init__(self, d):
+        self.content, self.stop_reason, self.usage, self.model = d["content"], d["stop_reason"], d["usage"], d["model"]
+
+    def to_dict(self):
+        return {"content": self.content}
+
+
 def _create(claude, messages):
+    if MODEL_API == "converse":     # a non-Claude model on Bedrock (converse.py, copied into the bundle)
+        import converse
+        runtime = claude if hasattr(claude, "converse") else _bedrock()
+        return _Answer(converse.call(runtime, MODEL, SYSTEM, messages, TOOLS, 8192))
+    return _create_claude(claude, messages)
+
+
+def _bedrock():
+    if "bedrock-runtime" not in _clients:
+        _clients["bedrock-runtime"] = boto3.client("bedrock-runtime", region_name=BEDROCK_REGION)
+    return _clients["bedrock-runtime"]
+
+
+def _create_claude(claude, messages):
     """One model call: the system prompt cached, and the investigation so far too (automatic caching:
     each round resends every earlier query and result, which is then read from the cache instead of
     billed again in full); adaptive thinking with progress updates when the endpoint has them (else
@@ -670,7 +697,7 @@ def run_turn(tenant, cid, claude=None, tools=None, clock=time.monotonic):
     conv = load(tenant, cid)
     if not conv or conv["status"] != "running":
         return {"skipped": cid}
-    claude = claude or client("claude")
+    claude = claude or (_bedrock() if MODEL_API == "converse" else client("claude"))
     tools = tools or Tools(tenant, _parse(conv["range"][0]), _parse(conv["range"][1]))
     t0 = clock()
     wrapped = False   # told to answer now (out of steps or time)

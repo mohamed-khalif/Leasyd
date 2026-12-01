@@ -291,3 +291,32 @@ def test_a_follow_up_on_an_investigation_starts_from_its_finding_and_window(sre)
     assert api(sre, "POST", {"message": "x", "investigation": "5a6665729746797e"}, tenant="globex")[0] == 404    # another tenant's
     assert api(sre, "POST", {"message": "x", "investigation": "0123456789abcdef"})[0] == 404
     assert api(sre, "POST", {"message": "x", "investigation": "../../x"})[0] == 404
+
+
+def test_on_a_bedrock_converse_model_the_same_loop_runs(sre, monkeypatch):
+    monkeypatch.setattr(sre, "MODEL_API", "converse")
+    monkeypatch.setattr(sre, "MODEL", "moonshotai.kimi-k2.5")
+    s, conv = api(sre, "POST", {"message": "Why is checkout slow?"})
+
+    class Runtime:
+        def __init__(self):
+            self.requests, self.answers = [], [
+                {"output": {"message": {"content": [{"toolUse": {"toolUseId": "k1", "name": "list_services", "input": {}}}]}},
+                 "stopReason": "tool_use", "usage": {"inputTokens": 900, "outputTokens": 20}},
+                {"output": {"message": {"content": [{"text": "Checkout waits on shipping."}]}}, "stopReason": "end_turn",
+                 "usage": {"inputTokens": 1000, "outputTokens": 30}}]
+
+        def converse(self, **kw):
+            self.requests.append(json.loads(json.dumps(kw)))
+            return self.answers.pop(0)
+
+    class Tools:
+        def run(self, name, args):
+            return {"services": [{"service": "checkout", "p95_ms": 2100}]}
+    rt = Runtime()
+    assert sre.run_turn("acme", conv["id"], claude=rt, tools=Tools())["done"] == conv["id"]
+    r0, r1 = rt.requests
+    assert r0["modelId"] == "moonshotai.kimi-k2.5" and "AI SRE" in r0["system"][0]["text"] and r0["toolConfig"]["tools"]
+    assert r1["messages"][-1]["content"][0]["toolResult"]["toolUseId"] == "k1"
+    v = api(sre, "GET", cid=conv["id"])[1]
+    assert v["status"] == "done" and v["view"][-1] == {"type": "answer", "text": "Checkout waits on shipping."}

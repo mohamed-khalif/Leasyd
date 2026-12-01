@@ -2,7 +2,9 @@
 
 AnthropicLLM     Claude on Amazon Bedrock (the Messages API endpoint, this function's role), or the Claude
                  API when an Anthropic API key is stored in SSM (ANTHROPIC_KEY_PARAM, as the AI SRE does).
-                 The model id comes from configuration (CLAUDE_MODEL), never the code.
+ConverseLLM      any model on Amazon Bedrock's Converse API (e.g. Moonshot's Kimi), through converse.py
+                 (services/shared), which keeps the Messages API's shapes for the agent.
+                 The model and which of the two comes from configuration (MODEL_API, MODEL_ID), never the code.
 SreTelemetry     the AI SRE's query tools (services/ai/sre.py Tools), bound to one tenant and window;
                  queries go through obs-query, which reads only that tenant's data. Investigations
                  don't use up the tenant's daily search allowance (they have their own quota).
@@ -42,6 +44,15 @@ class AnthropicLLM:
         resp = self.client.messages.create(**kw)
         d = resp.to_dict()
         return {"content": d["content"], "stop_reason": d.get("stop_reason"), "usage": d.get("usage") or {}}
+
+
+class ConverseLLM:
+    def __init__(self, model, region, client=None):
+        self.model, self.client = model, client or boto3.client("bedrock-runtime", region_name=region)
+
+    def create(self, *, system, messages, tools, max_tokens, tool_choice=None):
+        import converse      # copied into the bundle by build-investigator.sh
+        return converse.call(self.client, self.model, system, messages, tools, max_tokens, tool_choice)
 
 
 class SreTelemetry:

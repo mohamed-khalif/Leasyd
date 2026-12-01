@@ -10,12 +10,13 @@ from domain.workflow import HOURLY_CAP, SystemClock
 TABLE = os.environ.get("TENANTS_TABLE", "obs-tenants")
 BUCKET = os.environ.get("BUCKET", "")
 QUEUE_URL = os.environ.get("QUEUE_URL", "")
-AGENT = os.environ.get("AGENT", "stub")                      # stub | claude
-CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "")
+AGENT = os.environ.get("AGENT", "stub")                      # stub | claude (the agent loop, whatever the model)
+MODEL_API = os.environ.get("MODEL_API", "anthropic")          # anthropic (Claude, Messages API) | converse (any Bedrock model)
+MODEL_ID = os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", "")
 BEDROCK_REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 ANTHROPIC_KEY_PARAM = os.environ.get("ANTHROPIC_KEY_PARAM", "/obs/anthropic/api_key")
 PROMPT_PARAM = os.environ.get("PROMPT_PARAM", "")                # an SSM parameter replacing the built-in prompt
-PRICES = {"input": float(os.environ.get("PRICE_INPUT_PER_MTOK", "5")), "output": float(os.environ.get("PRICE_OUTPUT_PER_MTOK", "25"))}
+PRICES = {"input": float(os.environ.get("PRICE_INPUT_PER_MTOK", "0.6")), "output": float(os.environ.get("PRICE_OUTPUT_PER_MTOK", "3"))}
 APP_URL = os.environ.get("APP_URL", "https://app.leasyd.com")
 CAP = int(os.environ.get("HOURLY_CAP", str(HOURLY_CAP)))    # investigations a tenant may start an hour
 API_URL = os.environ.get("API_URL", "https://ingest.leasyd.com")   # where webhooks are sent, feedback links point
@@ -43,10 +44,12 @@ def agent():
         if AGENT == "stub":
             _built["agent"] = StubAgent()
         elif AGENT == "claude":
-            from adapters.claude import AnthropicLLM, SreTelemetry, SsmPrompts
-            if not CLAUDE_MODEL:
-                raise RuntimeError("AGENT=claude needs CLAUDE_MODEL")
-            _built["agent"] = ClaudeAgent(AnthropicLLM(CLAUDE_MODEL, BEDROCK_REGION, ANTHROPIC_KEY_PARAM), SreTelemetry,
+            from adapters.claude import AnthropicLLM, ConverseLLM, SreTelemetry, SsmPrompts
+            if not MODEL_ID:
+                raise RuntimeError("AGENT=claude needs MODEL_ID")
+            llm = (ConverseLLM(MODEL_ID, BEDROCK_REGION) if MODEL_API == "converse"
+                   else AnthropicLLM(MODEL_ID, BEDROCK_REGION, ANTHROPIC_KEY_PARAM))
+            _built["agent"] = ClaudeAgent(llm, SreTelemetry,
                                           SsmPrompts(PROMPT_PARAM), APP_URL, PRICES,
                                           deploys_for=lambda tenant: TenantDeploys(store(), tenant),
                                           memory_for=lambda tenant: TenantMemory(store(), tenant))

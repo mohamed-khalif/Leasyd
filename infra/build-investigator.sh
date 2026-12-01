@@ -10,6 +10,6 @@ rm -rf build && mkdir build
 pip install -q --target build --only-binary=:all: --implementation cp --python-version 3.12 \
   --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 -r requirements.txt
 cp -r domain agent ports tools adapters handlers build/
-cp ../ai/sre.py ../synthetics/safety.py build/
+cp ../ai/sre.py ../synthetics/safety.py ../shared/converse.py build/
 find build -name __pycache__ -prune -exec rm -rf {} +
 echo "built $(du -sh build | cut -f1) in services/investigator/build"

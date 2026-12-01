@@ -9,7 +9,9 @@
 The model is a port: live (Claude, as deployed), recorded (live, saving each response) or replayed
 (a saved run played back, no model calls: checks the code around the model, not the prompt).
 
-  python -m eval.harness --live [--record]          needs CLAUDE_MODEL and an API key or Bedrock access
+  python -m eval.harness --live [--record]          needs MODEL_ID (+ MODEL_API=converse for a non-Claude
+                                                    Bedrock model, e.g. moonshotai.kimi-k2.5) and Bedrock access
+                                                    or an Anthropic API key; --record replaces the saved run
   python -m eval.harness --replay                   from eval/recordings/
   python -m eval.harness --live --only dns_elsewhere --json report.json
 """
@@ -133,10 +135,11 @@ def main(argv=None):
     path = lambda case: os.path.join(RECORDINGS, f"{case['id']}.json")     # noqa: E731
 
     if args.live:
-        from adapters.claude import AnthropicLLM
-        model = os.environ.get("CLAUDE_MODEL") or sys.exit("set CLAUDE_MODEL")
-        live = AnthropicLLM(model, os.environ.get("BEDROCK_REGION", "us-east-1"), os.environ.get("ANTHROPIC_KEY_PARAM", ""),
-                            api_key=os.environ.get("ANTHROPIC_API_KEY"))
+        from adapters.claude import AnthropicLLM, ConverseLLM
+        model = os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL") or sys.exit("set MODEL_ID")
+        region = os.environ.get("BEDROCK_REGION", "us-east-1")
+        live = (ConverseLLM(model, region) if os.environ.get("MODEL_API") == "converse" else
+                AnthropicLLM(model, region, os.environ.get("ANTHROPIC_KEY_PARAM", ""), api_key=os.environ.get("ANTHROPIC_API_KEY")))
         llm_for = (lambda case: Recorder(live)) if args.record else (lambda case: live)
         after = (lambda case, llm: llm.save(path(case))) if args.record else None
     else:

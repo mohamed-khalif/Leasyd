@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [ai, alerts, canary, compaction, demo, hot, ingest, investigator, loadgen, synthetics, tenants]
+        service: [ai, alerts, canary, compaction, demo, hot, ingest, investigator, loadgen, shared, synthetics, tenants]
     env:
       AWS_DEFAULT_REGION: us-east-1    # moto: tests never reach AWS
       AWS_ACCESS_KEY_ID: testing

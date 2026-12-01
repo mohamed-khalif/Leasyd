@@ -239,3 +239,27 @@ def test_past_incidents_come_with_the_alert_and_are_leads_not_evidence():
     assert "leads, not evidence" in s.requests[1]["messages"][-1]["content"][0]["content"]
     assert r.root_cause == "not sure" and i.tool_calls[0]["name"] == "get_past_incidents"
     assert r.evidence[0].kind == "history" and r.evidence[0].link == "https://app.leasyd.com/#/investigations"
+
+
+def test_a_bedrock_converse_model_runs_the_same_agent():
+    from adapters.claude import ConverseLLM
+
+    class Runtime:
+        def __init__(self):
+            self.requests = []
+            self.answers = [{"output": {"message": {"content": [{"toolUse": {"toolUseId": "k1", "name": "list_services", "input": {}}}]}},
+                             "stopReason": "tool_use", "usage": {"inputTokens": 1000, "outputTokens": 100}},
+                            {"output": {"message": {"content": [{"toolUse": {"toolUseId": "k2", "name": "submit_investigation",
+                                                                              "input": {**GOOD, "evidence": [{"id": "ev1", "claim": "x"}]}}}]}},
+                             "stopReason": "tool_use", "usage": {"inputTokens": 2000, "outputTokens": 100}}]
+
+        def converse(self, **kw):
+            self.requests.append(kw)
+            return self.answers.pop(0)
+    rt = Runtime()
+    i = inv()
+    a = agent(ConverseLLM("moonshotai.kimi-k2.5", "us-east-1", client=rt), Telemetry())
+    r = a.investigate(i)
+    assert r.root_cause == GOOD["root_cause"] and [e.id for e in r.evidence] == ["ev1"]
+    assert rt.requests[0]["modelId"] == "moonshotai.kimi-k2.5" and i.cost["input_tokens"] == 3000
+    assert a.versions["model"] == "moonshotai.kimi-k2.5"
