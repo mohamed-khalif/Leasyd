@@ -1,0 +1,11 @@
+# Everything the services' tests need, for CI (.github/workflows/ci.yml) and local runs:
+#   python -m pip install -r requirements-ci.txt
+-r services/ingest/requirements.txt
+-r services/compaction/requirements.txt
+-r services/synthetics/requirements.txt
+anthropic[bedrock]>=1.11
+boto3==1.40.40
+moto[apigateway,dynamodb,firehose,kms,s3,sns,sqs,ssm,ses,cognitoidp]==5.1.14
+joserfc
+pytest
+cfn-lint

@@ -1,7 +1,7 @@
 import { FormEvent, MouseEvent, useEffect, useState } from "react";
 import { ai, Investigation, InvestigationRow, investigations } from "../api";
 import type { Ctx } from "../App";
-import { fmtAgo, fmtTs } from "../lib/format";
+import { fmtAgo, fmtCost, fmtFixed, fmtTs } from "../lib/format";
 import { Panel } from "../components/Panel";
 import { RankTable } from "../components/RankTable";
 
@@ -16,7 +16,7 @@ const route = (link: string) => (link.includes("#/") ? link.slice(link.indexOf("
 function confidence(c: number | null | undefined) {
   if (c == null) return "";
   const word = c >= 0.8 ? "high" : c >= 0.5 ? "medium" : c > 0.3 ? "low" : "not sure";
-  return `${c.toFixed(2)} (${word})`;
+  return `${fmtFixed(c, 2)} (${word})`;
 }
 
 export function Investigations({ ctx, path }: { ctx: Ctx; path: string }) {
@@ -73,7 +73,7 @@ function Detail({ ctx, id }: { ctx: Ctx; id: string }) {
       <Panel title={t.title}>
         <p className="faint" style={{ marginTop: 0 }}>
           {t.source} · {t.severity} · started {fmtTs(t.started_at)} · {STATUS[inv.status] ?? inv.status}
-          {inv.versions?.model ? ` · ${inv.versions.model}` : ""}{inv.cost?.usd != null ? ` · $${inv.cost.usd.toFixed(2)}` : ""}
+          {inv.versions?.model ? ` · ${inv.versions.model}` : ""}{inv.cost?.usd != null ? ` · ${fmtCost(inv.cost.usd)}` : ""}
         </p>
         {r ? (<>
           <p><b>Root cause:</b> {r.root_cause}<br /><span className="faint">confidence {confidence(r.confidence)}</span></p>
