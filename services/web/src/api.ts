@@ -291,7 +291,7 @@ export const alerts = {
 };
 
 // Where automatic investigations go (/v1/app/investigations/settings; changing them: owners).
-export type InvestigationSettings = { channels?: string[]; services?: Record<string, string[]>; fallback?: string };
+export type InvestigationSettings = { channels?: string[]; services?: Record<string, string[]>; fallback?: string; depth?: "fast" | "deep" };
 export type InvestigationRow = { id: string; status: "queued" | "running" | "completed" | "failed" | "skipped"; title: string; source: string;
                                  service?: string | null; subject?: string | null; severity?: string; created_at: string; updated_at: string;
                                  confidence?: number | null; root_cause?: string | null; verdict?: "right" | "wrong" | null };
@@ -343,9 +343,11 @@ export const dashboards = {
   remove: (id: string) => call<{ deleted: string }>(`/v1/app/dashboards/${id}`, json("DELETE")),
 };
 
+// Fast (a quicker, cheaper model) or Deep (the strongest): chosen per question.
+export type AiMode = "fast" | "deep";
 // The AI SRE: ask a question; it investigates in the background (poll the conversation while "running").
 export type AiStep =
-  | { type: "question"; text: string; by?: string; at?: string }
+  | { type: "question"; text: string; by?: string; at?: string; mode?: AiMode }
   | { type: "progress" | "note" | "answer" | "error"; text: string }
   | { type: "tool"; name: string; input: Record<string, unknown>; summary?: string; error?: string };
 export type AiConversation = { id: string; title: string; status: "running" | "done" | "failed"; created_by: string; created_at: string;
@@ -354,9 +356,9 @@ export const ai = {
   list: () => call<{ conversations: { id: string; title: string; status: string; updated_at: string }[]; enabled: boolean }>("/v1/app/ai/conversations"),
   get: (id: string) => call<AiConversation>(`/v1/app/ai/conversations/${encodeURIComponent(id)}`),
   // investigation: a follow-up on an automatic investigation (its finding comes with the question, its window is the range)
-  ask: (message: string, opts: { conversation_id?: string; start?: string; end?: string; page?: unknown; investigation?: string } = {}) =>
+  ask: (message: string, opts: { conversation_id?: string; start?: string; end?: string; page?: unknown; investigation?: string; mode?: AiMode } = {}) =>
     call<AiConversation>("/v1/app/ai/conversations", { method: "POST", body: JSON.stringify({
       message, ...(opts.conversation_id ? { conversation_id: opts.conversation_id } : {}),
-      ...(opts.investigation ? { investigation: opts.investigation } : {}),
+      ...(opts.investigation ? { investigation: opts.investigation } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
       context: { start: opts.start, end: opts.end, ...(opts.page ? { page: opts.page } : {}) } }) }),
 };

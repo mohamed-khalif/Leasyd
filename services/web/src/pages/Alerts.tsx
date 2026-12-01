@@ -478,6 +478,12 @@ function InvestigationChannels({ channels }: { channels: AlertChannel[] }) {
           </div>
         ))}
         <button type="button" className="btn small" onClick={() => setRows([...rows, ["", channels[0].id]])}>Add a service</button>
+        <label style={{ display: "block", marginTop: 12 }}>How deep to investigate{" "}
+          <select className="select" value={s.depth ?? "deep"} onChange={(e) => setS({ ...s, depth: e.target.value as "fast" | "deep" })}>
+            <option value="deep">Deep: the strongest model (best answers, about $0.10–0.15 each)</option>
+            <option value="fast">Fast: a quicker, cheaper model (about $0.02 each)</option>
+          </select>
+        </label>
         <label style={{ display: "block", marginTop: 12 }}>If none of them can be reached, send to
           <select className="select" value={s.fallback ?? ""} onChange={(e) => setS({ ...s, fallback: e.target.value || undefined })}>
             <option value="">nobody</option>

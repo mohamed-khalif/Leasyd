@@ -43,6 +43,8 @@ from botocore.exceptions import ClientError
 
 MODEL = os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", "anthropic.claude-opus-5-5")   # empty = the AI SRE is off
 MODEL_API = os.environ.get("MODEL_API", "anthropic")   # anthropic (Claude) | converse (any Bedrock model, e.g. Kimi)
+# Converse: each question is Fast or Deep (the app's toggle), each a model.
+MODES = {"fast": os.environ.get("MODEL_FAST") or MODEL, "deep": os.environ.get("MODEL_DEEP") or MODEL}
 BEDROCK_REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 BUCKET = os.environ.get("BUCKET", "")
 TABLE = os.environ.get("TENANTS_TABLE", "obs-tenants")
@@ -509,7 +511,7 @@ def save(conv):
 
 def view(conv):
     """What the app shows: the conversation's turns, steps and answers (never the raw API messages)."""
-    return {k: conv[k] for k in ("id", "title", "status", "created_by", "created_at", "updated_at", "view", "range", "investigation") if k in conv}
+    return {k: conv[k] for k in ("id", "title", "status", "created_by", "created_at", "updated_at", "view", "range", "investigation", "mode") if k in conv}
 
 
 def load_investigation(tenant, inv_id):
@@ -551,6 +553,9 @@ def start_turn(tenant, user, body, plan, viewer=False):
         raise Refused(400, f"message: at most {MAX_MESSAGE} characters")
     if not MODEL:
         raise Refused(503, "the AI SRE isn't turned on for this installation")
+    mode = body.get("mode") or "fast"          # the app's Fast / Deep toggle (a model each, MODEL_API=converse)
+    if mode not in MODES:
+        raise Refused(400, "mode: fast or deep")
     cid = body.get("conversation_id")
     conv = None
     if cid:
@@ -579,7 +584,7 @@ def start_turn(tenant, user, body, plan, viewer=False):
     if conv is None:
         conv = {"id": secrets.token_hex(8), "tenant": tenant, "created_by": user, "created_at": _iso(now),
                 "title": _cut(message, 80), "messages": [], "view": [], **({"investigation": inv["id"]} if inv else {})}
-    conv.update(status="running", range=[_iso(start), _iso(end)])
+    conv.update(status="running", range=[_iso(start), _iso(end)], mode=mode)
     page = f" The user is looking at: {_cut(json.dumps(ctx.get('page')), 500)}." if ctx.get("page") else ""
     about = (f"\n\nThis question follows up Leasyd's automatic investigation of an alert. Its record, as data (its "
              f"evidence was this team's telemetry; check again with your tools before relying on it):\n"
@@ -587,7 +592,7 @@ def start_turn(tenant, user, body, plan, viewer=False):
     conv["messages"].append({"role": "user", "content": [{"type": "text", "text": (
         f"[Current time: {_iso(now)}. Time range {'of the incident' if inv else 'on screen'}: {_iso(start)} to {_iso(end)} (UTC).{page}]"
         f"{about}\n\n{message}")}]})
-    conv["view"].append({"type": "question", "text": message, "by": user, "at": _iso(now)})
+    conv["view"].append({"type": "question", "text": message, "by": user, "at": _iso(now), "mode": mode})
     save(conv)
     client("lambda").invoke(FunctionName=SELF, InvocationType="Event",
                             Payload=json.dumps({"run": {"tenant": tenant, "id": conv["id"]}}).encode())
@@ -642,11 +647,11 @@ class _Answer:
         return {"content": self.content}
 
 
-def _create(claude, messages):
+def _create(claude, messages, mode="fast"):
     if MODEL_API == "converse":     # a non-Claude model on Bedrock (converse.py, copied into the bundle)
         import converse
         runtime = claude if hasattr(claude, "converse") else _bedrock()
-        return _Answer(converse.call(runtime, MODEL, SYSTEM, messages, TOOLS, 8192))
+        return _Answer(converse.call(runtime, MODES.get(mode) or MODES["fast"], SYSTEM, messages, TOOLS, 8192))
     return _create_claude(claude, messages)
 
 
@@ -707,7 +712,7 @@ def run_turn(tenant, cid, claude=None, tools=None, clock=time.monotonic):
                 # Said alongside the last tool results (not yet sent), so the history stays append-only.
                 conv["messages"][-1]["content"].append({"type": "text", "text": STOP})
                 wrapped = True
-            resp = _create(claude, conv["messages"])
+            resp = _create(claude, conv["messages"], conv.get("mode") or "fast")
             _log_usage(tenant, cid, step, resp)
             content = resp.to_dict()["content"] if hasattr(resp, "to_dict") else resp["content"]
             conv["messages"].append({"role": "assistant", "content": content})

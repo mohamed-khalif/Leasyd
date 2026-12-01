@@ -37,13 +37,27 @@ Parameters:
     Type: String
     Default: ""
     Description: An SSM parameter under /obs/investigator/ holding {"version", "system"} to replace the built-in prompt; empty = built in.
-  PriceInputPerMTok:
+  ModelApi:
     Type: String
-    Default: "5"
-    Description: USD per million input tokens, for the cost logged on each investigation.
-  PriceOutputPerMTok:
+    Default: converse
+    AllowedValues: [converse, anthropic]
+    Description: converse = models on Bedrock's Converse API (ModelFast / ModelDeep, e.g. Moonshot Kimi); anthropic = Claude (ClaudeModel).
+  ModelFast:
     Type: String
-    Default: "25"
+    Default: moonshotai.kimi-k2.5
+    Description: The "Fast" model (Converse), a Bedrock model ID or inference profile.
+  ModelDeep:
+    Type: String
+    Default: us.moonshotai.kimi-k3.1
+    Description: The "Deep" model (Converse), a Bedrock model ID or inference profile (Kimi K3.1 Pro through the US cross-Region profile).
+  PricesFast:
+    Type: CommaDelimitedList
+    Default: "0.6,3"
+    Description: USD per million input and output tokens of ModelFast, for the cost logged on each investigation.
+  PricesDeep:
+    Type: CommaDelimitedList
+    Default: "4,20"
+    Description: USD per million input and output tokens of ModelDeep.
   EmailFrom:
     Type: String
     Default: ""
@@ -135,6 +149,12 @@ Resources:
                 Effect: Allow
                 Action: sns:Publish
                 Resource: !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alert-*"
+              - Sid: BedrockModels   # models on Bedrock's Converse API (Fast / Deep), directly or through cross-Region inference profiles
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - "arn:aws:bedrock:*::foundation-model/*"
+                  - !Sub "arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*"
               - Sid: Claude          # Bedrock's Messages API endpoint (Mantle), this account's projects
                 Effect: Allow
                 Action: bedrock-mantle:CreateInference
@@ -192,11 +212,16 @@ Resources:
           AGENT: !Ref Agent
           QUERY_FUNCTION: obs-query
           CLAUDE_MODEL: !Ref ClaudeModel
+          MODEL_API: !Ref ModelApi
+          MODEL_FAST: !Ref ModelFast
+          MODEL_DEEP: !Ref ModelDeep
           BEDROCK_REGION: !Ref BedrockRegion
           ANTHROPIC_KEY_PARAM: /obs/anthropic/api_key
           PROMPT_PARAM: !Ref PromptParam
-          PRICE_INPUT_PER_MTOK: !Ref PriceInputPerMTok
-          PRICE_OUTPUT_PER_MTOK: !Ref PriceOutputPerMTok
+          PRICE_FAST_INPUT_PER_MTOK: !Select [0, !Ref PricesFast]
+          PRICE_FAST_OUTPUT_PER_MTOK: !Select [1, !Ref PricesFast]
+          PRICE_DEEP_INPUT_PER_MTOK: !Select [0, !Ref PricesDeep]
+          PRICE_DEEP_OUTPUT_PER_MTOK: !Select [1, !Ref PricesDeep]
           APP_URL: https://app.leasyd.com
           KMS_KEY: alias/obs-checks
           EMAIL_FROM: !Ref EmailFrom

@@ -12,11 +12,17 @@ BUCKET = os.environ.get("BUCKET", "")
 QUEUE_URL = os.environ.get("QUEUE_URL", "")
 AGENT = os.environ.get("AGENT", "stub")                      # stub | claude (the agent loop, whatever the model)
 MODEL_API = os.environ.get("MODEL_API", "anthropic")          # anthropic (Claude, Messages API) | converse (any Bedrock model)
-MODEL_ID = os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", "")
+# Two depths, each a model and its prices (USD per million tokens). Each account picks one for its
+# investigations (settings "depth"); "deep" when it hasn't.
+DEPTHS = ("fast", "deep")
+DEFAULT_DEPTH = "deep"
+MODELS = {"fast": os.environ.get("MODEL_FAST") or os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", ""),
+          "deep": os.environ.get("MODEL_DEEP") or os.environ.get("MODEL_ID") or os.environ.get("CLAUDE_MODEL", "")}
 BEDROCK_REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 ANTHROPIC_KEY_PARAM = os.environ.get("ANTHROPIC_KEY_PARAM", "/obs/anthropic/api_key")
 PROMPT_PARAM = os.environ.get("PROMPT_PARAM", "")                # an SSM parameter replacing the built-in prompt
-PRICES = {"input": float(os.environ.get("PRICE_INPUT_PER_MTOK", "0.6")), "output": float(os.environ.get("PRICE_OUTPUT_PER_MTOK", "3"))}
+PRICES = {"fast": {"input": float(os.environ.get("PRICE_FAST_INPUT_PER_MTOK", "0.6")), "output": float(os.environ.get("PRICE_FAST_OUTPUT_PER_MTOK", "3"))},
+          "deep": {"input": float(os.environ.get("PRICE_DEEP_INPUT_PER_MTOK", "4")), "output": float(os.environ.get("PRICE_DEEP_OUTPUT_PER_MTOK", "20"))}}
 APP_URL = os.environ.get("APP_URL", "https://app.leasyd.com")
 CAP = int(os.environ.get("HOURLY_CAP", str(HOURLY_CAP)))    # investigations a tenant may start an hour
 API_URL = os.environ.get("API_URL", "https://ingest.leasyd.com")   # where webhooks are sent, feedback links point
@@ -39,23 +45,30 @@ def queue():
     return _built["queue"]
 
 
-def agent():
-    if "agent" not in _built:
+def depth_of(tenant):
+    """The account's choice for its investigations: fast or deep (settings), else DEFAULT_DEPTH."""
+    d = (channels().settings(tenant) or {}).get("depth")
+    return d if d in DEPTHS else DEFAULT_DEPTH
+
+
+def agent(depth=DEFAULT_DEPTH):
+    key = f"agent:{depth}"
+    if key not in _built:
         if AGENT == "stub":
-            _built["agent"] = StubAgent()
+            _built[key] = StubAgent()
         elif AGENT == "claude":
             from adapters.claude import AnthropicLLM, ConverseLLM, SreTelemetry, SsmPrompts
-            if not MODEL_ID:
-                raise RuntimeError("AGENT=claude needs MODEL_ID")
-            llm = (ConverseLLM(MODEL_ID, BEDROCK_REGION) if MODEL_API == "converse"
-                   else AnthropicLLM(MODEL_ID, BEDROCK_REGION, ANTHROPIC_KEY_PARAM))
-            _built["agent"] = ClaudeAgent(llm, SreTelemetry,
-                                          SsmPrompts(PROMPT_PARAM), APP_URL, PRICES,
-                                          deploys_for=lambda tenant: TenantDeploys(store(), tenant),
-                                          memory_for=lambda tenant: TenantMemory(store(), tenant))
+            model = MODELS[depth]
+            if not model:
+                raise RuntimeError(f"AGENT=claude needs MODEL_{depth.upper()}")
+            llm = (ConverseLLM(model, BEDROCK_REGION) if MODEL_API == "converse"
+                   else AnthropicLLM(model, BEDROCK_REGION, ANTHROPIC_KEY_PARAM))
+            _built[key] = ClaudeAgent(llm, SreTelemetry, SsmPrompts(PROMPT_PARAM), APP_URL, PRICES[depth],
+                                      deploys_for=lambda tenant: TenantDeploys(store(), tenant),
+                                      memory_for=lambda tenant: TenantMemory(store(), tenant))
         else:
             raise RuntimeError(f"AGENT={AGENT!r}: stub or claude")
-    return _built["agent"]
+    return _built[key]
 
 
 def channels():

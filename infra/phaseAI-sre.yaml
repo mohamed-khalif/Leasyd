@@ -16,6 +16,19 @@ Parameters:
   BedrockRegion:
     Type: String
     Default: us-east-1
+  ModelApi:
+    Type: String
+    Default: converse
+    AllowedValues: [converse, anthropic]
+    Description: converse = models on Bedrock's Converse API (ModelFast / ModelDeep, e.g. Moonshot Kimi); anthropic = Claude (ClaudeModel).
+  ModelFast:
+    Type: String
+    Default: moonshotai.kimi-k2.5
+    Description: The "Fast" model (Converse), a Bedrock model ID or inference profile.
+  ModelDeep:
+    Type: String
+    Default: us.moonshotai.kimi-k3.1
+    Description: The "Deep" model (Converse), a Bedrock model ID or inference profile (Kimi K3.1 Pro through the US cross-Region profile).
   ApiId:
     Type: String
     Description: obs-phaseT2 output ApiId.
@@ -68,6 +81,12 @@ Resources:
                 Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/obs/anthropic/*"
+              - Sid: BedrockModels   # models on Bedrock's Converse API (Fast / Deep), directly or through cross-Region inference profiles
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - "arn:aws:bedrock:*::foundation-model/*"
+                  - !Sub "arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*"
               - Sid: Claude          # Bedrock's Messages API endpoint (Mantle), this account's projects
                 Effect: Allow
                 Action: bedrock-mantle:CreateInference
@@ -102,6 +121,9 @@ Resources:
           QUERY_FUNCTION: obs-query
           BEDROCK_REGION: !Ref BedrockRegion
           CLAUDE_MODEL: !Ref ClaudeModel
+          MODEL_API: !Ref ModelApi
+          MODEL_FAST: !Ref ModelFast
+          MODEL_DEEP: !Ref ModelDeep
       Tags:
         - { Key: project, Value: obs }
         - { Key: phase, Value: AI }

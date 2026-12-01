@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import { fmtAgo, fmtCost, fmtFixed, fmtTs } from "../lib/format";
 import { Panel } from "../components/Panel";
 import { RankTable } from "../components/RankTable";
+import { aiMode } from "../aiMode";
 
 // Automatic investigations: every firing alert (or webhook) Leasyd investigated on its own: the
 // finding, its evidence, where it was sent, the team's Right/Wrong, and a way to ask a follow-up.
@@ -140,7 +141,7 @@ function FollowUp({ ctx, id }: { ctx: Ctx; id: string }) {
     e.preventDefault();
     if (!q.trim()) return;
     setBusy(true); setError(null);
-    try { const c = await ai.ask(q.trim(), { investigation: id }); ctx.go(`/ai/${c.id}`); }
+    try { const c = await ai.ask(q.trim(), { investigation: id, mode: aiMode() }); ctx.go(`/ai/${c.id}`); }
     catch (err) { setError((err as Error).message); setBusy(false); }
   };
   return (

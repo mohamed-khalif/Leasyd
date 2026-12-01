@@ -227,7 +227,7 @@ class AwsChannels:
 
     def settings(self, tenant):
         it = self._item(f"invsettings#{tenant}", tenant) or {}
-        return {k: it[k] for k in ("channels", "services", "fallback") if it.get(k)}
+        return {k: it[k] for k in ("channels", "services", "fallback", "depth") if it.get(k)}
 
     def save_settings(self, tenant, settings, by, now_iso):
         self.table.put_item(Item={"pk": f"invsettings#{tenant}", "tenant": tenant, **settings, "updated_by": by, "updated_at": now_iso})

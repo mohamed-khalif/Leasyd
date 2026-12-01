@@ -191,6 +191,12 @@ Resources:
             Effect: Allow
             Action: bedrock-mantle:CreateInference
             Resource: !Sub "arn:aws:bedrock-mantle:*:${AWS::AccountId}:project/*"
+          - Sid: BedrockModels         # the AI SRE and investigations: models on Bedrock's Converse API (e.g. Kimi)
+            Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource:
+              - "arn:aws:bedrock:*::foundation-model/*"
+              - !Sub "arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*"
           - Sid: PeopleEmail           # invitations and sign-up emails (T5), from the platform's SES domain
             Effect: Allow
             Action: [ses:SendEmail, ses:SendRawEmail]

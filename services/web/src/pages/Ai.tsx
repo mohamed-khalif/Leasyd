@@ -6,6 +6,7 @@ import { fmtNum } from "../lib/format";
 import { ai, AiConversation, AiStep, checks, promqlAt } from "../api";
 import type { Ctx } from "../App";
 import { rangeWindow } from "../time";
+import { aiMode, setAiMode } from "../aiMode";
 
 const SUGGESTIONS = [
   "What's broken right now?",
@@ -31,7 +32,7 @@ export function Ai({ ctx, path, params }: { ctx: Ctx; path: string; params: URLS
       asked.current = true;
       let page: unknown;
       try { page = JSON.parse(params.get("page") ?? "null") ?? undefined; } catch { page = undefined; }
-      ai.ask(q, { ...rangeWindow(ctx.range), page }).then((c) => ctx.go(`/ai/${c.id}`), (e) => alert((e as Error).message));
+      ai.ask(q, { ...rangeWindow(ctx.range), page, mode: aiMode() }).then((c) => ctx.go(`/ai/${c.id}`), (e) => alert((e as Error).message));
     }
   }, [params]);   // eslint-disable-line react-hooks/exhaustive-deps -- an ?ask= link is asked once (see `asked`)
 
@@ -58,6 +59,8 @@ export function Ai({ ctx, path, params }: { ctx: Ctx; path: string; params: URLS
 function Ask({ ctx, placeholder, onAsk, busy, autoFocus }: { ctx: Ctx; placeholder: string; onAsk: (q: string) => Promise<void>; busy?: boolean; autoFocus?: boolean }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [mode, setMode] = useState(aiMode);
+  const pick = (m: typeof mode) => { setMode(m); setAiMode(m); };
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!text.trim() || sending || busy) return;
@@ -71,6 +74,12 @@ function Ask({ ctx, placeholder, onAsk, busy, autoFocus }: { ctx: Ctx; placehold
                 autoFocus={autoFocus} maxLength={4000} aria-label="Ask Leasyd AI" />
       <div className="ai-ask-foot">
         <span className="faint">Looks at {ctx.range.label.toLowerCase()} unless you say otherwise · reads your data, never changes it</span>
+        <span className="chips" role="radiogroup" aria-label="Answer speed" style={{ flexWrap: "nowrap" }}>
+          <button type="button" role="radio" aria-checked={mode === "fast"} className={`chip${mode === "fast" ? " on" : ""}`}
+                  title="Quicker and cheaper: good for most questions" onClick={() => pick("fast")}>Fast</button>
+          <button type="button" role="radio" aria-checked={mode === "deep"} className={`chip${mode === "deep" ? " on" : ""}`}
+                  title="The strongest model: slower, for hard or high-stakes questions" onClick={() => pick("deep")}>Deep</button>
+        </span>
         <button className="btn primary" disabled={!text.trim() || sending || busy}>{sending ? "Asking…" : "Ask"}</button>
       </div>
     </form>
@@ -81,7 +90,7 @@ function Start({ ctx, enabled }: { ctx: Ctx; enabled: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const ask = async (q: string, page?: unknown) => {
     setError(null);
-    try { const c = await ai.ask(q, { ...rangeWindow(ctx.range), page }); ctx.go(`/ai/${c.id}`); }
+    try { const c = await ai.ask(q, { ...rangeWindow(ctx.range), page, mode: aiMode() }); ctx.go(`/ai/${c.id}`); }
     catch (e) { setError((e as Error).message); }
   };
   return (
@@ -226,7 +235,7 @@ function Conversation({ ctx, id, onChange }: { ctx: Ctx; id: string; onChange: (
   const follow = async (q: string) => {
     // a follow-up on an investigation stays on the incident's window; others look at the range on screen
     const w = conv.investigation && conv.range ? { start: conv.range[0], end: conv.range[1] } : rangeWindow(ctx.range);
-    try { setConv(await ai.ask(q, { conversation_id: conv.id, ...w })); setRev((r) => r + 1); }
+    try { setConv(await ai.ask(q, { conversation_id: conv.id, ...w, mode: aiMode() })); setRev((r) => r + 1); }
     catch (e) { setError((e as Error).message); }
   };
   return (
@@ -240,7 +249,7 @@ function Conversation({ ctx, id, onChange }: { ctx: Ctx; id: string; onChange: (
         const last = i === turns.length - 1;
         return (
           <div key={i} className="ai-turn">
-            <div className="ai-q">{t.q.type === "question" && t.q.text}</div>
+            <div className="ai-q">{t.q.type === "question" && t.q.text}{t.q.type === "question" && t.q.mode === "deep" && <span className="faint"> · Deep</span>}</div>
             <Steps steps={t.steps} open={last && running} />
             {t.answer.map((a, j) => (
               <div key={j} className={`ai-answer${a.type === "error" ? " error" : ""}`}>{"text" in a && <Markdown text={a.text} ctx={ctx} />}</div>

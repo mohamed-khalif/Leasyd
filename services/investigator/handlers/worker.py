@@ -23,7 +23,7 @@ def handler(event, context=None):
             msg = json.loads(rec["body"])
             if "run" in msg:
                 attempt = int((rec.get("attributes") or {}).get("ApproximateReceiveCount", "1"))
-                out = run_investigation(deps.store(), deps.agent(), deps.queue(), deps.clock(),
+                out = run_investigation(deps.store(), deps.agent(deps.depth_of(msg["run"]["tenant"])), deps.queue(), deps.clock(),
                                         msg["run"]["tenant"], msg["run"]["id"], attempt)
                 print(json.dumps({"investigation_run": msg["run"]["id"], "tenant": msg["run"]["tenant"], "outcome": out}))
             elif "deliver" in msg:

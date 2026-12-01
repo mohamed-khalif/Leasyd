@@ -206,3 +206,14 @@ def test_email_goes_by_ses_to_own_users_and_by_the_confirmed_topic_to_others():
 
 def test_every_kind_of_channel_has_an_adapter():
     assert set(senders(lambda *a: 200)) == {"slack", "teams", "webhook", "email"}
+
+
+def test_an_account_picks_fast_or_deep_for_its_investigations():
+    there = {"c1"}.__contains__
+    assert settings_from({"depth": "fast"}, there) == {"depth": "fast"}
+    assert settings_from({"channels": ["c1"], "depth": "deep"}, there) == {"channels": ["c1"], "depth": "deep"}
+    try:
+        settings_from({"depth": "turbo"}, there)
+        raise AssertionError("accepted")
+    except ValueError as e:
+        assert "fast or deep" in str(e)

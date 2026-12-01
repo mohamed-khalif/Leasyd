@@ -203,4 +203,9 @@ def settings_from(body, exists):
         if not isinstance(fb, str) or not exists(fb):
             raise ValueError("fallback: one of your channels")
         out["fallback"] = fb
+    depth = body.get("depth")
+    if depth is not None:
+        if depth not in ("fast", "deep"):
+            raise ValueError("depth: fast or deep")
+        out["depth"] = depth
     return {k: v for k, v in out.items() if v}

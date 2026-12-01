@@ -146,7 +146,7 @@ def test_a_failing_run_is_reported_for_retry_and_others_in_the_batch_are_not(env
 
         def investigate(self, inv):
             raise RuntimeError("model unavailable")
-    monkeypatch.setitem(env.deps._built, "agent", Broken())
+    monkeypatch.setitem(env.deps._built, "agent:deep", Broken())          # the default depth
     rec = lambda mid, body, n: {"messageId": mid, "body": json.dumps(body), "attributes": {"ApproximateReceiveCount": str(n)}}   # noqa: E731
     got = env.worker.handler({"Records": [rec("m1", {"run": {"tenant": "acme", "id": out["investigation"]}}, 1),
                                           rec("m2", {"deliver": {"tenant": "acme", "id": "x"}}, 1)]})

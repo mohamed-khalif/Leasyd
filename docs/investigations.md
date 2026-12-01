@@ -67,6 +67,25 @@ Claude, with four read-only tools over the tenant's telemetry (through obs-query
   `{"version", "system"}`), prices. An Anthropic API key at `/obs/anthropic/api_key` switches from
   Bedrock to the Claude API (as the AI SRE does).
 
+## Models: Fast and Deep
+
+The AI SRE and investigations run on Moonshot's Kimi models on Amazon Bedrock (Converse API,
+`services/shared/converse.py`), in two depths:
+
+| Depth | Model (setting) | Price per million tokens (in / out) |
+|---|---|---|
+| Fast | Kimi K2.5, `moonshotai.kimi-k2.5` (`ModelFast`) | about $0.60 / $3 |
+| Deep | Kimi K3.1 Pro, `us.moonshotai.kimi-k3.1` (`ModelDeep`, US cross-Region profile) | about $4 / $20 |
+
+- **Leasyd AI chat:** a Fast / Deep toggle beside Ask, per question (remembered in the browser).
+- **Investigations:** each account picks one in Alerts › Channels › Where investigations go
+  (`depth`); Deep when not set. The model used is recorded on each investigation (`versions`).
+- `ModelApi=anthropic` switches both back to Claude (`ClaudeModel`). Prices are settings
+  (`PricesFast`, `PricesDeep`) for the cost logged per investigation; check them against
+  Bedrock's pricing page.
+- Score a model before relying on it: `MODEL_API=converse MODEL_ID=<model> python -m eval.harness --live`
+  in `services/investigator` (Claude Opus scored 16/16).
+
 ## Deploys (slice 3)
 
 Investigations line changes up with the incident. Two sources:

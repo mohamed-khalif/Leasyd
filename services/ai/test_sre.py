@@ -295,8 +295,10 @@ def test_a_follow_up_on_an_investigation_starts_from_its_finding_and_window(sre)
 
 def test_on_a_bedrock_converse_model_the_same_loop_runs(sre, monkeypatch):
     monkeypatch.setattr(sre, "MODEL_API", "converse")
-    monkeypatch.setattr(sre, "MODEL", "moonshotai.kimi-k2.5")
-    s, conv = api(sre, "POST", {"message": "Why is checkout slow?"})
+    monkeypatch.setattr(sre, "MODES", {"fast": "moonshotai.kimi-k2.5", "deep": "us.moonshotai.kimi-k3.1"})
+    assert api(sre, "POST", {"message": "x", "mode": "turbo"})[0] == 400
+    s, conv = api(sre, "POST", {"message": "Why is checkout slow?", "mode": "deep"})
+    assert conv["mode"] == "deep" and conv["view"][0]["mode"] == "deep"
 
     class Runtime:
         def __init__(self):
@@ -316,7 +318,7 @@ def test_on_a_bedrock_converse_model_the_same_loop_runs(sre, monkeypatch):
     rt = Runtime()
     assert sre.run_turn("acme", conv["id"], claude=rt, tools=Tools())["done"] == conv["id"]
     r0, r1 = rt.requests
-    assert r0["modelId"] == "moonshotai.kimi-k2.5" and "AI SRE" in r0["system"][0]["text"] and r0["toolConfig"]["tools"]
+    assert r0["modelId"] == "us.moonshotai.kimi-k3.1" and "AI SRE" in r0["system"][0]["text"] and r0["toolConfig"]["tools"]
     assert r1["messages"][-1]["content"][0]["toolResult"]["toolUseId"] == "k1"
     v = api(sre, "GET", cid=conv["id"])[1]
     assert v["status"] == "done" and v["view"][-1] == {"type": "answer", "text": "Checkout waits on shipping."}
