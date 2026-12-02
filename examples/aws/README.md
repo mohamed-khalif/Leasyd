@@ -94,3 +94,12 @@ aws cloudformation deploy --stack-name abcd-ltd-cwlogs --template-file examples/
 
 About US$0.17 an hour for the two servers (t3.large each), pennies for the rest. Delete all three
 stacks when done. The API key is in the servers' user data (fine for a test only).
+
+NVIDIA GPUs: one GPU server (g4dn.xlarge, 1 x T4, about US$0.53 an hour) with the collector
+installed with `--gpu` and NVIDIA's n-body sample keeping the GPU busy. Needs a quota of at least 4
+for "Running On-Demand G and VT instances". Delete it as soon as you have looked:
+
+```
+aws cloudformation deploy --stack-name abcd-ltd-gpu --template-file examples/aws/gpu-test.yaml \
+  --capabilities CAPABILITY_IAM --parameter-overrides LeasydApiKey=obs_...
+```

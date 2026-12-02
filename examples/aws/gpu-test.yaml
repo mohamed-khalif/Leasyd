@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  A customer's GPU test server for Leasyd, in its own VPC (one public subnet, no NAT gateway, no
+  inbound ports: open a shell with Session Manager): one NVIDIA GPU server (AWS Deep Learning Base
+  AMI: driver, Docker and NVIDIA's container toolkit) with the Leasyd collector installed with --gpu,
+  as Get Started says, and a GPU workload (NVIDIA's n-body sample) so the GPU is busy.
+  g4dn.xlarge (1 x NVIDIA T4) is about US$0.53 an hour: delete the stack when done.
+
+Parameters:
+  CompanyName:
+    Type: String
+    Default: ABCD Ltd
+    Description: Shown in tags and names.
+  NamePrefix:
+    Type: String
+    Default: abcd-ltd-gpu
+    AllowedPattern: "^[a-z0-9-]{1,32}$"
+    Description: Lowercase prefix for resource names.
+  LeasydApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 10
+    Description: An API key that sends data (Leasyd > Settings > API keys, or the one on Get Started).
+  LeasydEndpoint:
+    Type: String
+    Default: https://ingest.leasyd.com
+  Workload:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Keep the GPU busy with NVIDIA's n-body sample (otherwise the GPU sits idle).
+  InstanceType:
+    Type: String
+    Default: g4dn.xlarge
+    AllowedValues: [g4dn.xlarge, g4dn.2xlarge, g5.xlarge, g6.xlarge]
+    Description: g4dn.xlarge (1 x T4, 4 vCPU, 16 GiB) is the cheapest NVIDIA GPU server on AWS.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-22.04/latest/ami-id
+    Description: Latest AWS Deep Learning Base GPU AMI (Ubuntu 22.04; NVIDIA driver, Docker, container toolkit).
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.51.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-vpc" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-igw" }
+        - { Key: Company, Value: !Ref CompanyName }
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.51.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true          # outbound to Leasyd through the internet gateway, no NAT needed
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public" }
+        - { Key: Company, Value: !Ref CompanyName }
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public" }
+        - { Key: Company, Value: !Ref CompanyName }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref RouteTable }
+
+  # No inbound rules: Session Manager needs none. Outbound: HTTPS and HTTP (Leasyd, AWS, packages, NVIDIA's registry).
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "${CompanyName} GPU test server: no inbound, outbound only"
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: "HTTPS: Leasyd, AWS, packages, nvcr.io" }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: "HTTP: package mirrors" }
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-server" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+  # Session Manager (a shell without SSH or open ports).
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - { Key: Company, Value: !Ref CompanyName }
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+
+  # The API key is in the server's user data: anyone in this AWS account who can read user data can
+  # see it. Fine for a test; not how to run a real customer's servers. Nothing prints it (no `set -x`).
+  GpuServer:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds: [!Ref SecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required }     # IMDSv2 only
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 100, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Progress: /var/log/leasyd-install.log
+          exec > /var/log/leasyd-install.log 2>&1
+          set -euo pipefail
+          echo "== $(date -u +%T) GPUs: $(nvidia-smi -L | tr '\n' ' ')"
+          echo "== $(date -u +%T) Leasyd collector, with --gpu"
+          curl -fsSL https://app.leasyd.com/install/collector.sh -o /root/leasyd-collector.sh
+          LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh --gpu
+          echo "== $(date -u +%T) collector installed"
+          if [ "${Workload}" = true ]; then
+            echo "== $(date -u +%T) GPU workload: NVIDIA's n-body sample, in a loop"
+            docker run -d --name gpu-nbody --restart unless-stopped --gpus all nvcr.io/nvidia/k8s/cuda-sample:nbody \
+              sh -c 'B=$(command -v nbody || ls /cuda-samples/nbody /usr/local/bin/nbody 2>/dev/null | head -n 1); while true; do $B -gpu -benchmark -numbodies=1024000 >/tmp/run.log 2>&1; tail -n 1 /tmp/run.log; sleep 1; done'
+          fi
+          echo "== $(date -u +%T) done"
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-server" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+Outputs:
+  Shell:
+    Description: Open a shell on the GPU server (then sudo tail /var/log/leasyd-install.log, or nvidia-smi).
+    Value: !Sub "aws ssm start-session --target ${GpuServer}"
