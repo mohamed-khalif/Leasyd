@@ -175,11 +175,28 @@ Resources:
               set +e      # one language failing must not stop the others
               echo "== $(date -u +%T) language runtimes and example code"
               dnf install -y -q git gcc gcc-c++ make java-21-amazon-corretto-devel nodejs npm python3-pip
-              dnf install -y -q ruby3.2 ruby3.2-devel ruby3.2-rubygem-bundler || dnf install -y -q ruby ruby-devel rubygem-bundler
-              command -v bundle || gem install bundler --no-document
+              # Ruby: the example needs 3.3+ (the OpenTelemetry metrics gems); Amazon Linux 2023 has 3.2,
+              # so it runs on the official ruby:3.3 image, with the host's network (the collector on :4318).
+              dnf install -y -q docker
+              systemctl enable --now docker
               git clone --depth 1 -b '${ExamplesRef}' https://github.com/mohamed-khalif/Leasyd /opt/leasyd-src
-              # Each example as a service, through the local collector (localhost:4318; it adds the key).
-              for spec in java:8090 nodejs:3000 python:5000 ruby:4567; do
+              cat > /etc/systemd/system/leasyd-example-ruby.service <<UNIT
+            [Unit]
+            Description=Leasyd example service (ruby, on ruby:3.3)
+            After=docker.service network-online.target
+            Requires=docker.service
+            [Service]
+            ExecStartPre=-/usr/bin/docker rm -f leasyd-example-ruby
+            ExecStart=/usr/bin/docker run --rm --name leasyd-example-ruby --network host -v /opt/leasyd-src/examples/ruby:/app -w /app -e LEASYD_API_KEY=via-local-collector -e LEASYD_ENDPOINT=http://localhost:4318 -e ENVIRONMENT=test ruby:3.3 bash run.sh
+            ExecStop=/usr/bin/docker stop leasyd-example-ruby
+            Restart=always
+            RestartSec=15
+            TimeoutStartSec=0
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+              # The others as services, through the local collector (localhost:4318; it adds the key).
+              for spec in java:8090 nodejs:3000 python:5000; do
                 name="${!spec%%:*}"; port="${!spec##*:}"
                 cat > /etc/systemd/system/leasyd-example-$name.service <<UNIT
             [Unit]

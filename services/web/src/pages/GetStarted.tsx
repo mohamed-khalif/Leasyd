@@ -320,7 +320,7 @@ opentelemetry-instrument python app.py`}</Code>
     case "ruby":
       return (
         <>
-          <p>Add the OpenTelemetry gems to your Gemfile and run <code className="mono">bundle install</code>:</p>
+          <p>Needs <b>Ruby 3.3 or newer</b> (the OpenTelemetry metrics gems require it). Add the OpenTelemetry gems to your Gemfile and run <code className="mono">bundle install</code>:</p>
           <Code>{`gem "opentelemetry-sdk"
 gem "opentelemetry-exporter-otlp"
 gem "opentelemetry-instrumentation-all"
