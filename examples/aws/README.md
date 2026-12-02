@@ -65,3 +65,32 @@ the cluster's tasks. Apps may also send their own OTLP to the instance on 4318. 
 aws cloudformation deploy --stack-name leasyd-ecs --template-file ecs-ebpf.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides ClusterName=my-cluster LeasydApiKey=obs_... [TracesPercent=10]
 ```
+
+## A whole test environment, as a customer: `ec2-test-app.yaml`
+
+One stack, in its own VPC (no NAT gateway, no inbound ports; shells through Session Manager):
+
+- **Linux server:** the Leasyd collector (server metrics and logs, eBPF), the sample shop
+  (`SampleApp`), and the Java, Node.js, Python and Ruby examples as services (`Languages`), which
+  send through the collector.
+- **Kubernetes server (`Kubernetes`):** k3s, Leasyd for Kubernetes installed as Get Started says, and
+  a shop with no OpenTelemetry in it (everything comes from eBPF).
+
+```
+aws cloudformation deploy --stack-name abcd-ltd-test --template-file examples/aws/ec2-test-app.yaml \
+  --capabilities CAPABILITY_IAM --parameter-overrides LeasydApiKey=obs_...
+```
+
+Then AWS Lambda and CloudWatch Logs, with the templates above (the second once the function has
+run a minute, so its log group exists):
+
+```
+aws cloudformation deploy --stack-name abcd-ltd-lambda --template-file examples/aws/lambda-sample.yaml \
+  --capabilities CAPABILITY_IAM --parameter-overrides LeasydApiKey=obs_...
+aws cloudformation deploy --stack-name abcd-ltd-cwlogs --template-file examples/aws/cloudwatch-logs.yaml \
+  --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
+  --parameter-overrides LeasydApiKey=obs_... LogGroups=/aws/lambda/leasyd-sample-orders
+```
+
+About US$0.17 an hour for the two servers (t3.large each), pennies for the rest. Delete all three
+stacks when done. The API key is in the servers' user data (fine for a test only).

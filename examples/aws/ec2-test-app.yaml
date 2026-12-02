@@ -1,9 +1,14 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  A customer's test environment for Leasyd: its own VPC (one public subnet, no NAT gateway) and one
-  EC2 server (Amazon Linux 2023) that installs the Leasyd collector on boot: the server's metrics and
-  logs, zero-code eBPF instrumentation, and (optionally) a small sample shop with steady traffic, all
-  sent to Leasyd with the company's API key. No inbound ports: open a shell with Session Manager.
+  A customer's test environment for Leasyd, in its own VPC (one public subnet, no NAT gateway, no
+  inbound ports: open a shell with Session Manager):
+    - a Linux server (Amazon Linux 2023) with the Leasyd collector: the server's metrics and logs,
+      zero-code eBPF instrumentation and (SampleApp) a small sample shop;
+    - (Languages) on it, Leasyd's Java, Node.js, Python and Ruby example services, instrumented with
+      OpenTelemetry and sending through the collector;
+    - (Kubernetes) a second server (Ubuntu 24.04) running k3s, with Leasyd for Kubernetes installed as
+      Get Started says, and a shop with no OpenTelemetry in it (everything comes from eBPF).
+  AWS Lambda and CloudWatch Logs are tested with their own templates (examples/aws/README.md).
   Delete the stack to remove everything.
 
 Parameters:
@@ -15,7 +20,7 @@ Parameters:
     Type: String
     Default: abcd-ltd
     AllowedPattern: "^[a-z0-9-]{1,32}$"
-    Description: Lowercase prefix for resource names.
+    Description: Lowercase prefix for resource names; also the Kubernetes cluster's name in Leasyd.
   LeasydApiKey:
     Type: String
     NoEcho: true
@@ -28,19 +33,42 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: Also install Leasyd's sample shop (two services with traffic, errors and slow requests).
+    Description: Leasyd's sample shop on the Linux server (two services with traffic, errors and slow requests).
+  Languages:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Java, Node.js, Python and Ruby example services on the Linux server (OpenTelemetry SDKs and agents).
+  Kubernetes:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: A second server running k3s with Leasyd for Kubernetes and a shop to watch.
+  ExamplesRef:
+    Type: String
+    Default: claude/code-identification-1dxuoa
+    Description: The branch of github.com/mohamed-khalif/Leasyd the example code comes from.
   InstanceType:
     Type: String
-    Default: t3.medium
-    AllowedValues: [t3.small, t3.medium, t3.large]
-    Description: t3.medium (2 vCPU, 4 GiB) fits the collector, eBPF and the sample shop.
+    Default: t3.large
+    AllowedValues: [t3.medium, t3.large, t3.xlarge]
+    Description: The Linux server. t3.large (2 vCPU, 8 GiB) fits the collector, eBPF, the shop and the four languages.
+  KubernetesInstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.large, t3.xlarge]
   ImageId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-    Description: Latest Amazon Linux 2023 (x86_64).
+    Description: Latest Amazon Linux 2023 (x86_64), for the Linux server.
+  UbuntuImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Latest Ubuntu 24.04 (x86_64), for the Kubernetes server.
 
 Conditions:
   WithSampleApp: !Equals [!Ref SampleApp, "true"]
+  WithKubernetes: !Equals [!Ref Kubernetes, "true"]
 
 Resources:
   Vpc:
@@ -88,20 +116,20 @@ Resources:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref RouteTable }
 
-  # No inbound rules: Session Manager needs none. Outbound: HTTPS to Leasyd, AWS and package mirrors.
+  # No inbound rules: Session Manager needs none. Outbound: HTTPS and HTTP (Leasyd, AWS, packages, GitHub).
   SecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: !Sub "${CompanyName} test server: no inbound, outbound only"
+      GroupDescription: !Sub "${CompanyName} test servers: no inbound, outbound only"
       VpcId: !Ref Vpc
       SecurityGroupEgress:
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: "HTTPS: Leasyd, AWS, packages" }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: "HTTPS: Leasyd, AWS, packages, GitHub" }
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: "HTTP: package mirrors" }
       Tags:
-        - { Key: Name, Value: !Sub "${NamePrefix}-server" }
+        - { Key: Name, Value: !Sub "${NamePrefix}-servers" }
         - { Key: Company, Value: !Ref CompanyName }
 
-  # Session Manager (a shell without SSH or open ports); ECS/EC2 read access is not needed here.
+  # Session Manager (a shell without SSH or open ports).
   Role:
     Type: AWS::IAM::Role
     Properties:
@@ -117,6 +145,8 @@ Resources:
     Type: AWS::IAM::InstanceProfile
     Properties: { Roles: [!Ref Role] }
 
+  # The API key is in the servers' user data: anyone in this AWS account who can read user data can
+  # see it. Fine for a test; not how to run a real customer's servers. Nothing prints it (no `set -x`).
   Server:
     Type: AWS::EC2::Instance
     DependsOn: DefaultRoute
@@ -129,29 +159,104 @@ Resources:
       MetadataOptions: { HttpTokens: required }     # IMDSv2 only
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
-          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
-      # Installs Leasyd's collector on first boot (log: /var/log/leasyd-install.log). The API key is in
-      # this server's user data: anyone in this AWS account who can read user data can see it.
+          Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
       UserData:
         Fn::Base64: !Sub
           - |
             #!/bin/bash
+            # Progress: /var/log/leasyd-install.log
             exec > /var/log/leasyd-install.log 2>&1
-            set -euxo pipefail
+            set -euo pipefail
+            echo "== $(date -u +%T) Leasyd collector"
             curl -fsSL https://app.leasyd.com/install/collector.sh -o /root/leasyd-collector.sh
-            LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh ${Flags}
-            echo "Leasyd collector installed"
-          - Flags: !If [WithSampleApp, "--sample-app", ""]
+            LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh ${SampleFlag}
+            echo "== $(date -u +%T) collector installed"
+            if [ "${Languages}" = true ]; then
+              set +e      # one language failing must not stop the others
+              echo "== $(date -u +%T) language runtimes and example code"
+              dnf install -y -q git gcc gcc-c++ make java-21-amazon-corretto-devel nodejs npm python3-pip
+              dnf install -y -q ruby3.2 ruby3.2-devel ruby3.2-rubygem-bundler || dnf install -y -q ruby ruby-devel rubygem-bundler
+              command -v bundle || gem install bundler --no-document
+              git clone --depth 1 -b '${ExamplesRef}' https://github.com/mohamed-khalif/Leasyd /opt/leasyd-src
+              # Each example as a service, through the local collector (localhost:4318; it adds the key).
+              for spec in java:8090 nodejs:3000 python:5000 ruby:4567; do
+                name="${!spec%%:*}"; port="${!spec##*:}"
+                cat > /etc/systemd/system/leasyd-example-$name.service <<UNIT
+            [Unit]
+            Description=Leasyd example service ($name)
+            After=network-online.target
+            Wants=network-online.target
+            [Service]
+            WorkingDirectory=/opt/leasyd-src/examples/$name
+            Environment=LEASYD_API_KEY=via-local-collector
+            Environment=LEASYD_ENDPOINT=http://localhost:4318
+            Environment=PORT=$port
+            Environment=ENVIRONMENT=test
+            Environment=HOME=/root
+            ExecStart=/bin/bash run.sh
+            Restart=always
+            RestartSec=15
+            TimeoutStartSec=0
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+              done
+              systemctl daemon-reload
+              systemctl enable --now leasyd-example-java leasyd-example-nodejs leasyd-example-python leasyd-example-ruby
+              echo "== $(date -u +%T) example services started (first start installs their packages: a few minutes)"
+            fi
+            echo "== $(date -u +%T) done"
+          - SampleFlag: !If [WithSampleApp, "--sample-app", ""]
       Tags:
-        - { Key: Name, Value: !Sub "${NamePrefix}-test-server" }
+        - { Key: Name, Value: !Sub "${NamePrefix}-linux-server" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+  KubernetesServer:
+    Type: AWS::EC2::Instance
+    Condition: WithKubernetes
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref UbuntuImageId
+      InstanceType: !Ref KubernetesInstanceType
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds: [!Ref SecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Progress: /var/log/leasyd-install.log. k3s, Leasyd for Kubernetes as Get Started says,
+          # then a shop with no OpenTelemetry in it (infra/ebpf-lab/workloads.yaml).
+          exec > /var/log/leasyd-install.log 2>&1
+          set -euo pipefail
+          echo "== $(date -u +%T) k3s"
+          curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          echo "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml" > /etc/profile.d/kubeconfig.sh
+          until kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 5; done
+          echo "== $(date -u +%T) helm"
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | HOME=/root bash
+          echo "== $(date -u +%T) Leasyd for Kubernetes"
+          curl -fsSL https://app.leasyd.com/install/kubernetes/leasyd-k8s.sh -o /root/leasyd-k8s.sh
+          HOME=/root LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-k8s.sh --cluster '${NamePrefix}'
+          echo "== $(date -u +%T) the shop"
+          curl -fsSL 'https://raw.githubusercontent.com/mohamed-khalif/Leasyd/${ExamplesRef}/infra/ebpf-lab/workloads.yaml' -o /root/workloads.yaml
+          kubectl apply -f /root/workloads.yaml
+          echo "== $(date -u +%T) done: kubectl get pods -A"
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-kubernetes" }
         - { Key: Company, Value: !Ref CompanyName }
 
 Outputs:
-  InstanceId:
-    Value: !Ref Server
-  Shell:
-    Description: Open a shell (or use the console's Connect > Session Manager).
+  LinuxServer:
+    Description: "Shell: EC2 console > the instance > Connect > Session Manager, or this command"
     Value: !Sub "aws ssm start-session --target ${Server} --region ${AWS::Region}"
+  KubernetesServer:
+    Condition: WithKubernetes
+    Value: !Sub "aws ssm start-session --target ${KubernetesServer} --region ${AWS::Region}"
   InstallLog:
-    Description: On the server, to check the install.
+    Description: On either server, how the install went.
     Value: sudo tail -50 /var/log/leasyd-install.log
