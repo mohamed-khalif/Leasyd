@@ -1,0 +1,157 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  A customer's test environment for Leasyd: its own VPC (one public subnet, no NAT gateway) and one
+  EC2 server (Amazon Linux 2023) that installs the Leasyd collector on boot: the server's metrics and
+  logs, zero-code eBPF instrumentation, and (optionally) a small sample shop with steady traffic, all
+  sent to Leasyd with the company's API key. No inbound ports: open a shell with Session Manager.
+  Delete the stack to remove everything.
+
+Parameters:
+  CompanyName:
+    Type: String
+    Default: ABCD Ltd
+    Description: Shown in tags and names.
+  NamePrefix:
+    Type: String
+    Default: abcd-ltd
+    AllowedPattern: "^[a-z0-9-]{1,32}$"
+    Description: Lowercase prefix for resource names.
+  LeasydApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 10
+    Description: An API key that sends data (Leasyd > Settings > API keys, or the one on Get Started).
+  LeasydEndpoint:
+    Type: String
+    Default: https://ingest.leasyd.com
+  SampleApp:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Also install Leasyd's sample shop (two services with traffic, errors and slow requests).
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.small, t3.medium, t3.large]
+    Description: t3.medium (2 vCPU, 4 GiB) fits the collector, eBPF and the sample shop.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 (x86_64).
+
+Conditions:
+  WithSampleApp: !Equals [!Ref SampleApp, "true"]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.50.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-vpc" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-igw" }
+        - { Key: Company, Value: !Ref CompanyName }
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.50.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true          # outbound to Leasyd through the internet gateway, no NAT needed
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public" }
+        - { Key: Company, Value: !Ref CompanyName }
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public" }
+        - { Key: Company, Value: !Ref CompanyName }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref RouteTable }
+
+  # No inbound rules: Session Manager needs none. Outbound: HTTPS to Leasyd, AWS and package mirrors.
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "${CompanyName} test server: no inbound, outbound only"
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: "HTTPS: Leasyd, AWS, packages" }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: "HTTP: package mirrors" }
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-server" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+  # Session Manager (a shell without SSH or open ports); ECS/EC2 read access is not needed here.
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - { Key: Company, Value: !Ref CompanyName }
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds: [!Ref SecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required }     # IMDSv2 only
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      # Installs Leasyd's collector on first boot (log: /var/log/leasyd-install.log). The API key is in
+      # this server's user data: anyone in this AWS account who can read user data can see it.
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            exec > /var/log/leasyd-install.log 2>&1
+            set -euxo pipefail
+            curl -fsSL https://app.leasyd.com/install/collector.sh -o /root/leasyd-collector.sh
+            LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh ${Flags}
+            echo "Leasyd collector installed"
+          - Flags: !If [WithSampleApp, "--sample-app", ""]
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-test-server" }
+        - { Key: Company, Value: !Ref CompanyName }
+
+Outputs:
+  InstanceId:
+    Value: !Ref Server
+  Shell:
+    Description: Open a shell (or use the console's Connect > Session Manager).
+    Value: !Sub "aws ssm start-session --target ${Server} --region ${AWS::Region}"
+  InstallLog:
+    Description: On the server, to check the install.
+    Value: sudo tail -50 /var/log/leasyd-install.log
