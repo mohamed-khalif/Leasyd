@@ -76,6 +76,8 @@ SPECS = [
          "measure": {"type": "string", "description": "count (default) or fn:field, e.g. p95:duration_ns"}, "where": _WHERE,
          "limit": {"type": "integer", "description": "at most 50"}, **_RANGE},
          "required": ["mode"], "additionalProperties": False}},
+    {"name": "get_cpu_profile", "description": "CPU profile of one service, if the team profiles it (beta): where its CPU went in the range (functions as % of samples, the hottest call paths) and how each function's share changed against the same length of time just before the range. Use it when a service is slow or its CPU is high: it names the code, e.g. a regex or JSON parsing that grew.",
+     "input_schema": {"type": "object", "properties": {"service": {"type": "string"}, **_RANGE}, "required": ["service"], "additionalProperties": False}},
 ]
 NAMES = {s["name"] for s in SPECS}
 
@@ -126,7 +128,7 @@ class ToolRunner:
             self.calls.append({"name": name, "input": args, "ms": round((self.clock() - t0) * 1000), "error": str(e)[:300]})
             return f"Error: {str(e)[:500]}", None
         kind = {"list_services": "services", "get_recent_changes": "changes", "get_service_context": "service",
-                "get_past_incidents": "history"}.get(name) or name.replace("query_", "")
+                "get_past_incidents": "history", "get_cpu_profile": "profile"}.get(name) or name.replace("query_", "")
         ev = Evidence(id=f"ev{len(self.evidence) + 1}", kind=kind, title=title, summary=_summary(out), link=link,
                       query={"tool": name, **args}, start=_iso(start), end=_iso(end))
         self.evidence[ev.id] = ev
@@ -168,6 +170,14 @@ class ToolRunner:
                     f"Top logs by {', '.join(a.get('group_by') or ['body'])}" + (f" ({a['service']})" if a.get("service") else ""), link)
         keep = {k: a[k] for k in ("service", "min_severity", "text", "attributes", "trace_id", "limit") if a.get(k) is not None}
         return "search_logs", keep, "Logs" + (f" of {a['service']}" if a.get("service") else "") + (f" matching \"{_cut(a['text'], 60)}\"" if a.get("text") else ""), link
+
+    def _get_cpu_profile(self, a, start, end):
+        svc = str(a.get("service") or "").strip()
+        if not svc:
+            raise ValueError("service is required")
+        before = start - (end - start)
+        return ("cpu_profile", {"service": svc, "compare_start": _iso(before), "compare_end": _iso(start)},
+                f"CPU profile of {svc}", f"{self.app_url}/#/profiling?service={quote(svc)}&tab=compare&{self._rng(start, end)}")
 
     def _sql(self, sql, start, end):
         out = self.telemetry.run("run_sql", {"sql": sql, "start": _iso(start), "end": _iso(end)})
@@ -266,6 +276,9 @@ def _summary(out):
         return f"{len(out['recorded_deploys'])} recorded deploys, {len(out['version_changes'])} version changes"
     if "called_by" in out:
         return f"{len(out['versions'])} versions, calls {len(out['calls'])}, called by {len(out['called_by'])}"
+    if "top_functions" in out or ("samples" in out and "note" in out):
+        cmp = (out.get("comparison") or {}).get("summary")
+        return " ".join(x for x in (out.get("summary") or out.get("note"), cmp) if x)
     for k, what in (("services", "services"), ("series", "series"), ("records", "log records"), ("spans", "spans"),
                     ("rows", "rows"), ("groups", "groups"), ("tree", "spans in the trace")):
         if isinstance(out.get(k), list):

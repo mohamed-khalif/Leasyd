@@ -205,9 +205,13 @@ TOOLS = [
              "value": {"type": ["string", "number"]}}, "required": ["field", "op"], "additionalProperties": False}},
          "start": {"type": "string"}, "end": {"type": "string"}, "limit": {"type": "integer", "description": "groups, at most 50; default 15"}},
          "required": ["signal", "group_by"], "additionalProperties": False}},
-    {"name": "run_sql", "description": "Read-only SQL (DuckDB) over tables logs, spans and metrics in the range, for questions the other tools can't express. Columns: logs(ts, service, severity_number, severity_text, body, trace_id, span_id, attributes, resource_attributes); spans(ts, end_ts, duration_ns, service, name, kind INTEGER (1 internal, 2 server, 3 client, 4 producer, 5 consumer), status_code INTEGER (0 unset, 1 ok, 2 error; never the strings 'SERVER' or 'ERROR' here, those are PromQL label values), status_message, trace_id, span_id, parent_span_id, attributes, events, and for AI agent spans (else NULL) session_id, gen_ai_operation (chat, execute_tool, invoke_agent), gen_ai_model, gen_ai_agent, gen_ai_tool, gen_ai_input_tokens, gen_ai_output_tokens, gen_ai_cost); metrics(ts, service, metric_name, metric_type, unit, value, count, sum, attributes). attributes are MAP(VARCHAR, VARCHAR): attributes['http.route']. Use LIMIT.",
+    {"name": "run_sql", "description": "Read-only SQL (DuckDB) over tables logs, spans and metrics in the range, for questions the other tools can't express. Columns: logs(ts, service, severity_number, severity_text, body, trace_id, span_id, attributes, resource_attributes); spans(ts, end_ts, duration_ns, service, name, kind INTEGER (1 internal, 2 server, 3 client, 4 producer, 5 consumer), status_code INTEGER (0 unset, 1 ok, 2 error; never the strings 'SERVER' or 'ERROR' here, those are PromQL label values), status_message, trace_id, span_id, parent_span_id, attributes, events, and for AI agent spans (else NULL) session_id, gen_ai_operation (chat, execute_tool, invoke_agent), gen_ai_model, gen_ai_agent, gen_ai_tool, gen_ai_input_tokens, gen_ai_output_tokens, gen_ai_cost); metrics(ts, service, metric_name, metric_type, unit, value, count, sum, attributes); profiles(ts, service, profile_type 'cpu', frames VARCHAR[] root first, value samples, weight_ns CPU time; prefer cpu_profile). attributes are MAP(VARCHAR, VARCHAR): attributes['http.route']. Use LIMIT.",
      "input_schema": {"type": "object", "properties": {"sql": {"type": "string"}, "start": {"type": "string"}, "end": {"type": "string"}},
                       "required": ["sql"], "additionalProperties": False}},
+    {"name": "cpu_profile", "description": "CPU profile of one service (when the team's collector runs with --profiling): where its CPU time went in the range (the functions using it, as % of samples; self = running the function itself, total = it or what it calls), the hottest call paths, and, with compare_start/compare_end, how each function's share changed against that earlier range (e.g. before a deploy or an alert). Without a service: the services that have profiles.",
+     "input_schema": {"type": "object", "properties": {"service": {"type": "string"}, "start": {"type": "string"}, "end": {"type": "string"},
+                                                       "compare_start": {"type": "string"}, "compare_end": {"type": "string"}},
+                      "additionalProperties": False}},
     {"name": "synthetic_checks", "description": "The team's synthetic checks (what they test, how often) with each one's uptime and failed runs in the range, and the latest failures' reasons.",
      "input_schema": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "additionalProperties": False}},
     {"name": "alerts", "description": "The team's alert rules, which are firing now, and the alert history (fired, escalated, resolved) in the range.",
@@ -390,6 +394,23 @@ class Tools:
         out = self.query({"sql": a["sql"], "start": _iso(start), "end": _iso(end)})
         return {"columns": out.get("columns"), "rows": [[_cut(v, 300) if isinstance(v, str) else v for v in r] for r in (out.get("rows") or [])[:100]],
                 "truncated": bool(out.get("truncated")) or len(out.get("rows") or []) > 100}
+
+    def t_cpu_profile(self, a):
+        import cpu_profile   # services/shared (bundled next to this file)
+        start, end = self.window(a)
+        if not a.get("service"):
+            out = self.query({"sql": cpu_profile.SERVICES_SQL, "start": _iso(start), "end": _iso(end)})
+            return {"range": [_iso(start), _iso(end)], "services_with_profiles": [r[0] for r in out.get("rows") or []]}
+        rows = cpu_profile.rows_of(self.query({"sql": cpu_profile.stacks_sql(a["service"]), "start": _iso(start), "end": _iso(end)}))
+        out = {"service": a["service"], "range": [_iso(start), _iso(end)], **cpu_profile.analyze(rows)}
+        if a.get("compare_start") and a.get("compare_end"):
+            cs, ce = _parse(a["compare_start"]), _parse(a["compare_end"])
+            if ce <= cs:
+                raise ValueError("compare_end must be after compare_start")
+            before = cpu_profile.rows_of(self.query({"sql": cpu_profile.stacks_sql(a["service"]), "start": _iso(cs), "end": _iso(ce)}))
+            out["compared_with"] = [_iso(cs), _iso(ce)]
+            out["comparison"] = cpu_profile.compare(before, rows)
+        return out
 
     def t_synthetic_checks(self, a):
         start, end = self.window(a)

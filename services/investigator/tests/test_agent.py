@@ -84,7 +84,7 @@ def test_a_finding_cites_the_tools_evidence_with_links_and_costs_are_logged():
     assert a.versions == {"model": "claude-test", "prompt": BuiltIn().load()["version"], "tools": "telemetry-3"}
     first = s.requests[0]
     assert "<alert>" in first["messages"][0]["content"] and {t["name"] for t in first["tools"]} == {
-        "list_services", "query_metrics", "query_logs", "query_traces", "get_recent_changes", "get_service_context", "get_past_incidents", "submit_investigation"}
+        "list_services", "query_metrics", "query_logs", "query_traces", "get_recent_changes", "get_service_context", "get_past_incidents", "get_cpu_profile", "submit_investigation"}
     assert '<evidence id="ev1">' in s.requests[1]["messages"][2]["content"][0]["content"]
 
 

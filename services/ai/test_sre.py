@@ -322,3 +322,25 @@ def test_on_a_bedrock_converse_model_the_same_loop_runs(sre, monkeypatch):
     assert r1["messages"][-1]["content"][0]["toolResult"]["toolUseId"] == "k1"
     v = api(sre, "GET", cid=conv["id"])[1]
     assert v["status"] == "done" and v["view"][-1] == {"type": "answer", "text": "Checkout waits on shipping."}
+
+
+def test_cpu_profile_tool_finds_where_the_cpu_went_and_what_changed(sre):
+    from datetime import datetime, timezone
+    seen = []
+    def invoke(p):
+        seen.append(p)
+        if "FROM profiles WHERE profile_type" in p["sql"]:
+            return {"columns": ["service", "samples", "cpu_ns"], "rows": [["fraud", 100, 5 * 10**9]]}
+        before = p["start"] < "2026-10-01T08:00:00Z"
+        rows = ([[["main", "score", "match"], 30, 1500000000], [["main", "predict"], 70, 3500000000]] if before else
+                [[["main", "score", "match", "regex"], 60, 3000000000], [["main", "predict"], 40, 2000000000]])
+        return {"columns": ["frames", "samples", "cpu_ns"], "rows": rows}
+    t = sre.Tools("acme", datetime(2026, 10, 1, 8, tzinfo=timezone.utc), datetime(2026, 10, 1, 9, tzinfo=timezone.utc), invoke=invoke)
+    assert t.run("cpu_profile", {})["services_with_profiles"] == ["fraud"]
+    out = t.run("cpu_profile", {"service": "fr'aud", "compare_start": "2026-10-01T07:00:00Z", "compare_end": "2026-10-01T08:00:00Z"})
+    assert "service = 'fr''aud'" in seen[1]["sql"]                       # one SQL string, whatever the name holds
+    assert out["summary"] == "60% of the CPU time went to regex, mostly called from match."
+    assert out["top_functions"][0] == {"function": "regex", "self_pct": 60.0, "total_pct": 60.0}
+    assert out["comparison"]["summary"] == "New: regex now takes 60% of the CPU time."
+    assert out["cpu_seconds"] == 5.0
+    assert all(p["tenant"] == "acme" and p["bill"] is True for p in seen)

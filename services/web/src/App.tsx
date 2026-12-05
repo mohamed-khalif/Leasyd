@@ -38,6 +38,7 @@ const Lambda = splitPage(() => import("./pages/Lambda").then((m) => m.Lambda));
 const Agents = splitPage(() => import("./pages/Agents").then((m) => m.Agents));
 const Web = splitPage(() => import("./pages/Web").then((m) => m.Web));
 const Gpus = splitPage(() => import("./pages/Gpus").then((m) => m.Gpus));
+const Profiling = splitPage(() => import("./pages/Profiling").then((m) => m.Profiling));
 const Kubernetes = splitPage(() => import("./pages/Kubernetes").then((m) => m.Kubernetes));
 const Metrics = splitPage(() => import("./pages/Metrics").then((m) => m.Metrics));
 const Synthetics = splitPage(() => import("./pages/Synthetics").then((m) => m.Synthetics));
@@ -49,7 +50,7 @@ const Sql = splitPage(() => import("./pages/Sql").then((m) => m.Sql));
 const Dashboards = splitPage(() => import("./pages/Dashboards").then((m) => m.Dashboards));
 
 /** The page each path opens, in the same order as App's routes (the last is Home). */
-const ROUTE_PAGES: [string, Page<never>][] = [["/traces", Traces], ["/apm", Apm], ["/report", Report], ["/r/", SharedReport], ["/services", ServiceMap], ["/web", Web], ["/gpus", Gpus],
+const ROUTE_PAGES: [string, Page<never>][] = [["/traces", Traces], ["/apm", Apm], ["/report", Report], ["/r/", SharedReport], ["/services", ServiceMap], ["/web", Web], ["/gpus", Gpus], ["/profiling", Profiling],
   ["/kubernetes", Kubernetes], ["/lambda", Lambda], ["/agents", Agents], ["/synthetics", Synthetics], ["/slos", Slos], ["/alerts", Alerts], ["/investigations", Investigations],
   ["/dashboards", Dashboards], ["/query", QueryBuilder], ["/sql", Sql], ["/metrics", Metrics], ["/logs", Logs], ["/ai", Ai],
   ["/start", GetStarted], ["/drop-rules", DropRules], ["/settings", Settings], ["/usage", Settings]];
@@ -166,6 +167,9 @@ export function App() {
   } else if (path.startsWith("/web")) {
     page = <Web ctx={ctx} />;
     crumb = ["Web", "Real users"];
+  } else if (path.startsWith("/profiling")) {
+    page = <Profiling key={query ?? ""} ctx={ctx} params={params} />;   // a link with ?service= or ?tab= opens fresh
+    crumb = ["Applications", "Profiling"];
   } else if (path.startsWith("/gpus")) {
     page = <Gpus key={query ?? ""} ctx={ctx} params={params} />;   // a link with ?gpu= or ?tab= opens fresh
     crumb = ["Infrastructure", "GPUs"];

@@ -246,12 +246,17 @@ sudo LEASYD_API_KEY=${key} LEASYD_ENDPOINT=${endpoint} bash leasyd-collector.sh`
             It also takes your apps' own OpenTelemetry on <code className="mono">localhost:4318</code> (HTTP) and <code className="mono">:4317</code> (gRPC),
             for code-level detail: set <code className="mono">OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318</code>, no key needed.
           </p>
+          <p className="muted">
+            <b>CPU profiling (beta):</b> add <code className="mono">--profiling</code> to see which functions of every process use the CPU, as
+            flame graphs on <b>Profiling</b>, with no code change (OpenTelemetry's eBPF profiler; Linux 5.10+).
+          </p>
         </>
       );
     case "kubernetes":
       return (
         <>
-          <p>With <code className="mono">kubectl</code> pointing at the cluster and <code className="mono">helm</code> 3, run (add <code className="mono">--gpu</code> if it has NVIDIA GPUs):</p>
+          <p>With <code className="mono">kubectl</code> pointing at the cluster and <code className="mono">helm</code> 3, run (add <code className="mono">--gpu</code> if it has NVIDIA GPUs,
+            and <code className="mono">--profiling</code> for CPU flame graphs of every process, beta):</p>
           <Code>{`curl -fsSL ${site}/install/kubernetes/leasyd-k8s.sh -o leasyd-k8s.sh
 LEASYD_API_KEY=${key} LEASYD_ENDPOINT=${endpoint} bash leasyd-k8s.sh --cluster my-cluster`}</Code>
           <p className="muted">

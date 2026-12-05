@@ -1,7 +1,7 @@
 """The web app's local preview of Kubernetes, GPU, AI agent and eBPF data: Leasyd's real query engine
 (in-process, services/compaction/localengine.py) over the demo cluster (services/demo/cluster.py),
 the demo shop's traces with its support assistant's (services/demo/demo.py, agents.py) and what the
-eBPF agent sees (ebpf.py) for the last HOURS hours. mock/mockApi.ts sends it the SQL that reads
+eBPF agent sees (ebpf.py) and CPU profiles (cpu_profiles.py) for the last HOURS hours. mock/mockApi.ts sends it the SQL that reads
 Kubernetes or GPU data (POST /sql) and the JSON queries of the Agents page and the service map's
 eBPF view (POST /query).
 
@@ -20,6 +20,7 @@ from localengine import LocalEngine, load_minutes  # noqa: E402
 import cluster  # noqa: E402
 import demo  # noqa: E402
 import ebpf  # noqa: E402
+import cpu_profiles  # noqa: E402
 
 HOURS = float(sys.argv[1]) if len(sys.argv) > 1 else 6
 eng = LocalEngine()
@@ -31,6 +32,7 @@ def docs(m):
     d = cluster.documents(m)
     out = {"metrics": {"resourceMetrics": d["metrics"] + ebpf.resource_metrics(m)}, "logs": {"resourceLogs": d["logs"]}}
     out["traces"] = demo.documents(m)["traces"]   # the shop's SDK traces and the support assistant's
+    out.update(cpu_profiles.documents(m))          # CPU profiles of three services (the Profiling page)
     return out
 
 
