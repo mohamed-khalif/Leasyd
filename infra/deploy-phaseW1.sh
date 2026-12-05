@@ -35,6 +35,25 @@ cp examples/ec2/setup.sh services/web/dist/install/collector.sh
 cp examples/ruby/leasyd_runtime_metrics.rb examples/aws/cloudwatch-metrics.yaml examples/aws/cloudwatch-logs.yaml examples/aws/lambda-sample.yaml examples/web/leasyd-rum.js \
   examples/aws/ecs-ebpf.yaml \
   services/web/dist/install/
+# The CPU profiler (setup.sh --profiling): OpenTelemetry's official otelcol-ebpf-profiler release, unchanged,
+# served from Leasyd so installs don't depend on GitHub. Version and SHA-256s come from setup.sh; a
+# download that doesn't match them stops the deploy. Its licences: install/profiler/NOTICE.txt.
+PROF_VER="$(sed -n 's/^PROFILER_VERSION="\([^"]*\)".*/\1/p' examples/ec2/setup.sh)"
+mkdir -p services/web/dist/install/profiler
+for arch in amd64 arm64; do
+  f="otelcol-ebpf-profiler_${PROF_VER}_linux_${arch}.tar.gz"
+  want="$(sed -n "s/^PROFILER_SHA256_${arch}=\"\([0-9a-f]*\)\"/\1/p" examples/ec2/setup.sh)"
+  curl -fsSL -o "services/web/dist/install/profiler/$f" \
+    "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${PROF_VER}/$f"
+  echo "${want}  services/web/dist/install/profiler/$f" | sha256sum -c --quiet || { echo "profiler $f: checksum mismatch" >&2; exit 1; }
+done
+cat > services/web/dist/install/profiler/NOTICE.txt <<TXT
+otelcol-ebpf-profiler ${PROF_VER}: the OpenTelemetry Collector for eBPF profiling, redistributed unchanged
+from https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v${PROF_VER}
+Licence: Apache License 2.0. Its eBPF kernel programs are GPL-2.0; their source code:
+https://github.com/open-telemetry/opentelemetry-ebpf-profiler (directory support/ebpf).
+Copyright The OpenTelemetry Authors.
+TXT
 mkdir -p services/web/dist/install/kubernetes     # leasyd-k8s.sh fetches its values files from here
 cp examples/kubernetes/leasyd-k8s.sh examples/kubernetes/agent.yaml examples/kubernetes/cluster.yaml \
   examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml services/web/dist/install/kubernetes/

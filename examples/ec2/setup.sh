@@ -231,7 +231,8 @@ if $PROFILING; then
   mkdir -p /etc/leasyd
   if [[ ! -x /usr/local/bin/otelcol-ebpf-profiler || "$(cat /etc/leasyd/profiler.version 2>/dev/null)" != "$PROFILER_VERSION" ]]; then
     d="$(mktemp -d)"
-    curl -fsSL -o "$d/p.tgz" "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${PROFILER_VERSION}/otelcol-ebpf-profiler_${PROFILER_VERSION}_linux_${ARCH}.tar.gz"
+    # OpenTelemetry's official release, unchanged, served by Leasyd (install/profiler/NOTICE.txt)
+    curl -fsSL -o "$d/p.tgz" "${INSTALL_BASE}/profiler/otelcol-ebpf-profiler_${PROFILER_VERSION}_linux_${ARCH}.tar.gz"
     want="PROFILER_SHA256_${ARCH}"
     echo "${!want}  $d/p.tgz" | sha256sum -c --quiet || { echo "!! the profiler download didn't match its checksum" >&2; exit 1; }
     tar -xzf "$d/p.tgz" -C "$d" otelcol-ebpf-profiler && install -m 755 "$d/otelcol-ebpf-profiler" /usr/local/bin/ && rm -rf "$d"
