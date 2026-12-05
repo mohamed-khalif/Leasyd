@@ -39,6 +39,11 @@ Parameters:
     Default: "true"
     AllowedValues: ["true", "false"]
     Description: Java, Node.js, Python and Ruby example services on the Linux server (OpenTelemetry SDKs and agents).
+  Profiling:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: "CPU profiling (beta) on both servers, with the installers' --profiling switch. Flame graphs on Leasyd > Profiling."
   Kubernetes:
     Type: String
     Default: "true"
@@ -69,6 +74,7 @@ Parameters:
 Conditions:
   WithSampleApp: !Equals [!Ref SampleApp, "true"]
   WithKubernetes: !Equals [!Ref Kubernetes, "true"]
+  WithProfiling: !Equals [!Ref Profiling, "true"]
 
 Resources:
   Vpc:
@@ -169,7 +175,7 @@ Resources:
             set -euo pipefail
             echo "== $(date -u +%T) Leasyd collector"
             curl -fsSL https://app.leasyd.com/install/collector.sh -o /root/leasyd-collector.sh
-            LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh ${SampleFlag}
+            LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-collector.sh ${SampleFlag} ${ProfilingFlag}
             echo "== $(date -u +%T) collector installed"
             if [ "${Languages}" = true ]; then
               set +e      # one language failing must not stop the others
@@ -224,6 +230,7 @@ Resources:
             fi
             echo "== $(date -u +%T) done"
           - SampleFlag: !If [WithSampleApp, "--sample-app", ""]
+            ProfilingFlag: !If [WithProfiling, "--profiling", ""]
       Tags:
         - { Key: Name, Value: !Sub "${NamePrefix}-linux-server" }
         - { Key: Company, Value: !Ref CompanyName }
@@ -258,7 +265,7 @@ Resources:
           curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | HOME=/root bash
           echo "== $(date -u +%T) Leasyd for Kubernetes"
           curl -fsSL https://app.leasyd.com/install/kubernetes/leasyd-k8s.sh -o /root/leasyd-k8s.sh
-          HOME=/root LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-k8s.sh --cluster '${NamePrefix}'
+          HOME=/root LEASYD_API_KEY='${LeasydApiKey}' LEASYD_ENDPOINT='${LeasydEndpoint}' bash /root/leasyd-k8s.sh --cluster '${NamePrefix}' $( [ '${Profiling}' = true ] && echo --profiling )
           echo "== $(date -u +%T) the shop"
           curl -fsSL 'https://raw.githubusercontent.com/mohamed-khalif/Leasyd/${ExamplesRef}/infra/ebpf-lab/workloads.yaml' -o /root/workloads.yaml
           kubectl apply -f /root/workloads.yaml
