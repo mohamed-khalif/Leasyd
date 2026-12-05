@@ -114,7 +114,7 @@ SELF = os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "obs-tenant-admin")
 BUFFER_SECONDS = int(os.environ.get("BUFFER_SECONDS", "30"))
 SETTLE = timedelta(minutes=int(os.environ.get("SETTLE_MINUTES", "20")))
 RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "30"))
-SIGNALS = ("logs", "traces", "metrics")
+SIGNALS = ("logs", "traces", "metrics", "profiles")   # one Firehose stream each (ingest; compaction)
 SUMMARY_TABLES = ("svc_1m", "edge_1m", "rum")   # compaction/compact.py SUMMARIES: indexed like signals
 _TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 USER_POOL = os.environ.get("USER_POOL_ID", "")   # Cognito user pool of obs-state (empty: no logins)

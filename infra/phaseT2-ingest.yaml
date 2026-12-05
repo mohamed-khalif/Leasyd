@@ -265,7 +265,7 @@ Resources:
     Type: AWS::ApiGateway::RestApi
     Properties:
       Name: obs-ingest
-      Description: OTLP/HTTP ingest (POST /v1/logs, /v1/traces, /v1/metrics) and queries (POST /v1/query). Send x-api-key.
+      Description: OTLP/HTTP ingest (POST /v1/logs, /v1/traces, /v1/metrics, /v1/profiles) and queries (POST /v1/query). Send x-api-key.
       EndpointConfiguration: { Types: [REGIONAL] }
       # Pass OTLP protobuf / gzip bodies through untouched.
       BinaryMediaTypes: ["*/*"]
@@ -313,6 +313,9 @@ Resources:
   MetricsResource:
     Type: AWS::ApiGateway::Resource
     Properties: { RestApiId: !Ref Api, ParentId: !Ref V1Resource, PathPart: metrics }
+  ProfilesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties: { RestApiId: !Ref Api, ParentId: !Ref V1Resource, PathPart: profiles }
   QueryResource:
     Type: AWS::ApiGateway::Resource
     Properties: { RestApiId: !Ref Api, ParentId: !Ref V1Resource, PathPart: query }
@@ -389,6 +392,22 @@ Resources:
       Integration:
         # The tenant reaches the Lambda in requestContext.authorizer, which
         # only the authorizer can set.
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${IngestFunction.Arn}/invocations"
+        TimeoutInMillis: 29000
+
+  # OTLP profiles (OpenTelemetry's eBPF profiler, the collector's --profiling switch): ingest stores them as rows.
+  ProfilesMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ProfilesResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      ApiKeyRequired: true
+      Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
         Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${IngestFunction.Arn}/invocations"
@@ -1279,9 +1298,9 @@ Resources:
       ResponseTemplates:
         application/json: '{"message": "Leasyd is temporarily unavailable; retry shortly"}'
 
-  DeploymentV27:
+  DeploymentV28:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [LogsMethod, TracesMethod, MetricsMethod, CloudWatchMetricsMethod, CloudWatchLogsMethod, QueryMethod, QueryJobMethod, QueryJobCancelMethod, McpMethod, RumMethod, InvalidApiKeyResponse,
+    DependsOn: [LogsMethod, TracesMethod, MetricsMethod, ProfilesMethod, CloudWatchMetricsMethod, CloudWatchLogsMethod, QueryMethod, QueryJobMethod, QueryJobCancelMethod, McpMethod, RumMethod, InvalidApiKeyResponse,
                 Default5xxResponse, IntegrationFailureResponse]
     Properties:
       RestApiId: !Ref Api
@@ -1293,7 +1312,7 @@ Resources:
     Type: AWS::ApiGateway::Stage
     Properties:
       RestApiId: !Ref Api
-      DeploymentId: !Ref DeploymentV27
+      DeploymentId: !Ref DeploymentV28
       StageName: !Ref StageName
       MethodSettings:
         - ResourcePath: "/*"
@@ -1425,7 +1444,7 @@ Resources:
 
 Outputs:
   IngestEndpoint:
-    Description: OTLP/HTTP base URL customers use; SDKs append /v1/logs, /v1/traces, /v1/metrics.
+    Description: OTLP/HTTP base URL customers use; SDKs append /v1/logs, /v1/traces, /v1/metrics (and /v1/profiles).
     Value: !If [CustomDomain, !Sub "https://${ApiHostName}", !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"]
   ApiUrl:
     Description: The API's own URL (stage included); CloudFront's origin for the web app's /v1/* calls.

@@ -38,8 +38,8 @@ Parameters:
       filter, alongside trace_id (Phase 3). Pick IDs people look up one at a time.
   CompactSignals:
     Type: String
-    Default: logs,traces,metrics
-    Description: Signals the dispatcher compacts (T4 added traces and metrics).
+    Default: logs,traces,metrics,profiles
+    Description: Signals the dispatcher compacts (T4 added traces and metrics; profiles came later).
   AllowCrashInjection:
     Type: String
     Default: "false"

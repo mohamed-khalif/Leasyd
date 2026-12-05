@@ -194,9 +194,9 @@ def test_metrics_split_by_service_and_hour(tmp_path):
 def test_unknown_signal_rejected(tmp_path):
     f = write(tmp_path / "a.json.gz", {})
     try:
-        compact.compact("profiles", [f], str(tmp_path / "o"), "b1", "2026-09-26", "20")
+        compact.compact("events", [f], str(tmp_path / "o"), "b1", "2026-09-26", "20")
     except ValueError as e:
-        assert "profiles" in str(e)
+        assert "events" in str(e)
     else:
         raise AssertionError("expected ValueError")
 

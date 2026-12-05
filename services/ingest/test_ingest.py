@@ -150,7 +150,7 @@ def test_bad_gzip(fh):
 
 
 def test_unknown_path(fh):
-    assert ingest.handler(event(logs_pb().SerializeToString(), path="/v1/profiles"), None)["statusCode"] == 404
+    assert ingest.handler(event(logs_pb().SerializeToString(), path="/v1/events"), None)["statusCode"] == 404
 
 
 def test_large_request_split_under_record_limit(fh):

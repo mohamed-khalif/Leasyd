@@ -32,6 +32,7 @@ TABLE_COLUMNS = {
     "metrics": _COMMON | {"start_ts", "metric_name", "metric_type", "unit", "description", "temporality",
                           "is_monotonic", "value", "count", "sum", "min", "max", "flags", "bucket_counts",
                           "explicit_bounds", "quantiles", "scale", "zero_count", "positive", "negative", "exemplars"},
+    "profiles": {"ts", "ts_unix_nano", "service", "resource_attributes", "profile_type", "value", "weight_ns", "frames"},
 }
 TABLE_COLUMNS.update({   # summaries (compact.SUMMARIES)
     "svc_1m": {"ts", "service", "platform", "requests", "errors", "duration_ns_sum", "namespace", "version", "language",

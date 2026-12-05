@@ -1,7 +1,7 @@
 """OTLP/HTTP ingest Lambda (behind API Gateway and the API-key authorizer).
 
-POST /v1/logs | /v1/traces | /v1/metrics, body OTLP protobuf or JSON,
-optionally gzip-encoded. POST /v1/aws/cloudwatch-metrics takes a customer's
+POST /v1/logs | /v1/traces | /v1/metrics | /v1/profiles, body OTLP protobuf or JSON,
+optionally gzip-encoded (profiles: see profiles.py, stored as rows, not as OTLP). POST /v1/aws/cloudwatch-metrics takes a customer's
 CloudWatch metric stream through their Firehose (cloudwatch.py) as metrics, and
 POST /v1/aws/cloudwatch-logs their CloudWatch Logs subscriptions (cloudwatch_logs.py) as logs. The request is converted to one OTLP JSON line per
 Firehose record and put on the tenant's own delivery stream
@@ -105,7 +105,7 @@ def handler(event, context):
         signal = (event.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
         if signal in ("cloudwatch-metrics", "cloudwatch-logs"):
             return firehose_handler(event, tenant, signal)
-        if signal not in SIGNALS:
+        if signal not in SIGNALS and signal != "profiles":
             raise HttpError(404, f"unknown signal path {event.get('path')!r}")
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
         ctype = (headers.get("content-type") or "application/x-protobuf").split(";")[0].strip().lower()
@@ -126,6 +126,8 @@ def handler(event, context):
                             "accepted again from 00:00 UTC, or raise the limit in Leasyd")
             out["headers"]["Retry-After"] = str(wait)
             return out
+        if signal == "profiles":
+            return accept_profiles(tenant, _body(event, headers), ctype)
         doc = parse(signal, _body(event, headers), ctype)
         rejected, why = reject_out_of_range(signal, doc)
         out = accept(tenant, signal, doc, drop=True, rejected=rejected)
@@ -155,6 +157,41 @@ def accept(tenant, signal, doc, drop=False, rejected=0):
     meter.add(tenant, raw_bytes, received, signal=signal, dropped=dropped, rejected=rejected)
     return {"records": len(records), "bytes": raw_bytes, "sent_bytes": sum(len(r) for r in records),
             "items": received, "dropped": dropped}
+
+
+def accept_profiles(tenant, body, ctype, now=None):
+    """POST /v1/profiles: OTLP profiles -> rows (profiles.py) on the tenant's profiles stream, metered
+    like the other signals (bytes of the rows' JSON; items: samples). Samples outside the kept time
+    range are refused, as for the other signals."""
+    import profiles   # here: other functions bundle ingest.py without it (obs-alerts, obs-synthetics)
+    try:
+        req = profiles.parse(body, ctype)
+    except profiles.Error as e:
+        raise HttpError(e.status, str(e))
+    now = time.time() if now is None else now
+    doc, kept, rejected, why = profiles.to_rows(req, int(now * 1e9), int((now - RETENTION_DAYS * 86400) * 1e9),
+                                                int((now + MAX_FUTURE_S) * 1e9))
+    records = list(profiles.to_records(doc, MAX_RECORD_BYTES))
+    raw_bytes = sum(len(r) for r in records)
+    if RECORD_COMPRESSION == "gzip":
+        records = [gzip.compress(r, compresslevel=6) for r in records]
+    if records:
+        put_records(f"{STREAM_PREFIX}{tenant}-profiles", records)
+    meter.add(tenant, raw_bytes, kept, signal="profiles", rejected=rejected)
+    message = ""
+    if rejected:
+        parts = ([f"{why['old']} older than {RETENTION_DAYS} days"] if why["old"] else []) + \
+                ([f"{why['future']} more than {MAX_FUTURE_S // 60} minutes in the future (check the sender's clock)"]
+                 if why["future"] else [])
+        message = f"{rejected} samples not accepted: " + "; ".join(parts)
+    print(json.dumps({"tenant": tenant, "signal": "profiles", "records": len(records), "bytes": raw_bytes,
+                      "items": kept, **({"rejected": rejected} if rejected else {})}))
+    out_type = ctype if ctype in ("application/x-protobuf", "application/json") else "application/json"
+    body_out = profiles.response(out_type, rejected, message)
+    if out_type == "application/x-protobuf":
+        return {"statusCode": 200, "headers": {"Content-Type": out_type},
+                "body": base64.b64encode(body_out).decode(), "isBase64Encoded": True}
+    return {"statusCode": 200, "headers": {"Content-Type": out_type}, "body": body_out.decode()}
 
 
 def firehose_handler(event, tenant, path="cloudwatch-metrics"):

@@ -81,7 +81,7 @@ def streams():
 def test_create_makes_streams_record_and_hashed_key(adm):
     out = call(adm, "create", tenant="acme")
     assert out["api_key"].startswith("obs_") and len(out["api_key"]) == 44
-    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-traces"]
+    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-profiles", "obs-t-acme-traces"]
     cfg = boto3.client("firehose").describe_delivery_stream(DeliveryStreamName="obs-t-acme-logs")
     dest = cfg["DeliveryStreamDescription"]["Destinations"][0]["ExtendedS3DestinationDescription"]
     assert dest["Prefix"].startswith("_incoming/tenant=acme/logs/dt=")
@@ -194,7 +194,7 @@ def test_delete_purges_only_that_tenant_and_finishes_after_a_clean_pass(adm, mon
     out = call(adm, "delete", tenant="acme")
     assert out["status"] == "deleting" and out["revoked"] == [a["key_id"]]
     assert gateway_key(a["key_id"]) is None  # removed from API Gateway
-    assert streams() == ["obs-t-acme-2-logs", "obs-t-acme-2-metrics", "obs-t-acme-2-traces"]
+    assert streams() == ["obs-t-acme-2-logs", "obs-t-acme-2-metrics", "obs-t-acme-2-profiles", "obs-t-acme-2-traces"]
     assert adm.invoked == [{"action": "purge", "tenant": "acme"}]
     assert "being deleted" in call(adm, "create", tenant="acme")["error"]
 
@@ -318,7 +318,7 @@ def test_restore_puts_live_keys_in_new_plans_and_recreates_streams(adm, monkeypa
     assert sorted(out["keys_added_to_plans"]) == sorted([a["key_id"], r["key_id"]])
     in_plan = {k["id"] for k in apigw.get_usage_plan_keys(usagePlanId=new_plan)["items"]}
     assert in_plan == {a["key_id"], r["key_id"]} and gone["key_id"] not in in_plan
-    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-traces"]
+    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-profiles", "obs-t-acme-traces"]
     assert call(adm, "restore")["keys_added_to_plans"] == []   # safe to repeat
 
 
@@ -425,7 +425,7 @@ def test_signup_makes_a_free_tenant_and_welcomes_its_owner(adm, mail):
     st = call(adm, "status", tenant="acme-inc")
     assert st["status"] == "active" and st["plan"] == "free" and st["daily_cap_bytes"] == 10**9
     assert st["keys"] == [] and st["company"] == "Acme Inc" and st["signed_up_by"] == "ana@acme.com"
-    assert streams() == ["obs-t-acme-inc-logs", "obs-t-acme-inc-metrics", "obs-t-acme-inc-traces"]
+    assert streams() == ["obs-t-acme-inc-logs", "obs-t-acme-inc-metrics", "obs-t-acme-inc-profiles", "obs-t-acme-inc-traces"]
     assert call(adm, "users", tenant="acme-inc")["users"][0]["role"] == "owner"
     assert login("ana@acme.com")["custom:tenant"] == "acme-inc"
     (m,) = [message(x) for x in mail]

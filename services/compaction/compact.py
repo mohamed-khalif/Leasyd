@@ -8,6 +8,8 @@ One row per item, by signal:
   metrics  one per data point, at its timestamp; gauge, sum, histogram,
            exponential histogram and summary points share one table,
            with metric_type saying which columns are set
+  profiles one per stack, process, profile type and minute (ingest/profiles.py adds up the samples):
+           the stack's frames root first, its sample count and the CPU time they stand for
 """
 
 import gzip
@@ -53,6 +55,14 @@ SPANS_JSON_TYPE = (
     "status STRUCT(message VARCHAR, code VARCHAR)"
     ")[]"
     ")[]"
+    ")[]"
+)
+
+# Profiles arrive as rows already (ingest/profiles.py), grouped by resource.
+PROFILES_JSON_TYPE = (
+    "STRUCT("
+    f"resource STRUCT(attributes {_ATTR}), "
+    "rows STRUCT(t VARCHAR, type VARCHAR, value BIGINT, weight_ns VARCHAR, frames VARCHAR[])[]"
     ")[]"
 )
 
@@ -128,10 +138,13 @@ DEFAULT_MAX_ROWS_PER_FILE = 4_000_000
 DEFAULT_BLOOM_ATTRIBUTES = ("request.id",)
 # ID columns (not attributes) in each signal's blooms: one span's or log record's trace, and an agent
 # conversation's session (the session_id column below).
-ID_COLUMNS = {"logs": ("trace_id",), "traces": ("trace_id", "session_id"), "metrics": ()}
+ID_COLUMNS = {"logs": ("trace_id",), "traces": ("trace_id", "session_id"), "metrics": (), "profiles": ()}
 
 
-SIGNALS = ("logs", "traces", "metrics")
+SIGNALS = ("logs", "traces", "metrics", "profiles")
+# A raw document with no rows, by signal: reading it gives an empty table with the signal's columns.
+EMPTY_DOC = {"logs": {"resourceLogs": []}, "traces": {"resourceSpans": []}, "metrics": {"resourceMetrics": []},
+             "profiles": {"resourceProfileRows": []}}
 
 # Summaries (docs/summaries.md): small tables derived from a signal's Parquet as it is written (fast lane
 # and compaction), so pages read them instead of every raw record. table -> (source signal, SQL over {src}).
@@ -202,7 +215,7 @@ def bloom_fields(signal, bloom_attributes=DEFAULT_BLOOM_ATTRIBUTES):
     """Fields in a signal's bloom filters: the ID columns (trace_id; for spans also session_id) plus
     the ID attributes for log records and spans. Metric points have none, so ID lookups never skip
     a metrics file."""
-    return () if signal == "metrics" else (*ID_COLUMNS.get(signal, ("trace_id",)), *bloom_attributes)
+    return () if signal in ("metrics", "profiles") else (*ID_COLUMNS.get(signal, ("trace_id",)), *bloom_attributes)
 
 
 def compact(signal, input_paths, out_dir, batch_id, arrival_dt, arrival_hour, memory_limit="2GB",
@@ -542,13 +555,38 @@ def _metrics_sql(fallback_ns, spill_safe=True):
     """
 
 
-_ROWS_SQL = {"logs": _logs_sql, "traces": _traces_sql, "metrics": _metrics_sql}
+def _profiles_sql(fallback_ns, spill_safe=True):
+    return f"""
+        WITH rp AS ({_read('resourceProfileRows', PROFILES_JSON_TYPE)}),
+        pr AS (SELECT r.resource.attributes AS res_attrs, unnest(r.rows) AS pr FROM rp),
+        flat AS (
+            SELECT
+                coalesce({_ns('pr.t')}, {fallback_ns}) AS ts_unix_nano,
+                {_res_attrs(spill_safe)} AS resource_attributes,
+                coalesce(pr.type, 'cpu') AS profile_type,
+                pr.value AS value,
+                TRY_CAST(pr.weight_ns AS BIGINT) AS weight_ns,
+                pr.frames AS frames
+            FROM pr
+            WHERE pr.value > 0 AND len(pr.frames) > 0
+        )
+        SELECT
+            {_ts('ts_unix_nano')} AS ts,
+            ts_unix_nano,
+            {_SERVICE},
+            profile_type, value, weight_ns, frames, resource_attributes
+        FROM flat
+    """
+
+
+_ROWS_SQL = {"logs": _logs_sql, "traces": _traces_sql, "metrics": _metrics_sql, "profiles": _profiles_sql}
 
 
 # Row order within a file: by time; metric points by metric first, so each
 # metric's points sit together (better compression, and row-group stats
 # can skip other metrics).
-_ORDER = {"logs": "ts_unix_nano", "traces": "ts_unix_nano", "metrics": "metric_name, ts_unix_nano"}
+_ORDER = {"logs": "ts_unix_nano", "traces": "ts_unix_nano", "metrics": "metric_name, ts_unix_nano",
+          "profiles": "profile_type, ts_unix_nano"}
 
 
 def _select_group(con, service, dt, hour, signal="logs"):
