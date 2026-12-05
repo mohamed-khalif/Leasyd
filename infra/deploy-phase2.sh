@@ -34,7 +34,8 @@ elif [[ "$OWN_GLUE" != true && "$OWN_GLUE" != false ]]; then
 fi
 # One --parameter-overrides list (a second one would replace it): ours and the caller's.
 MONITORING_ON="$([[ -n "${MONITORING:-}" ]] && echo true || echo false)"   # Leasyd's own alarms: MONITORING=1
-ARGS=() OVERRIDES=(${OWN_GLUE:+"CreateGlueDatabase=$OWN_GLUE"} "Monitoring=$MONITORING_ON") in_overrides=0
+# Every signal, always: an update without it would keep the stack's earlier list (and never compact profiles).
+ARGS=() OVERRIDES=(${OWN_GLUE:+"CreateGlueDatabase=$OWN_GLUE"} "Monitoring=$MONITORING_ON" "CompactSignals=logs,traces,metrics,profiles") in_overrides=0
 for a in "$@"; do
   if [[ "$a" == --parameter-overrides ]]; then in_overrides=1
   elif (( in_overrides )) && [[ "$a" != --* ]]; then OVERRIDES+=("$a")
