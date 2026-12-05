@@ -37,7 +37,7 @@ cp examples/ruby/leasyd_runtime_metrics.rb examples/aws/cloudwatch-metrics.yaml 
   services/web/dist/install/
 mkdir -p services/web/dist/install/kubernetes     # leasyd-k8s.sh fetches its values files from here
 cp examples/kubernetes/leasyd-k8s.sh examples/kubernetes/agent.yaml examples/kubernetes/cluster.yaml \
-  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml services/web/dist/install/kubernetes/
+  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml services/web/dist/install/kubernetes/
 cat > services/web/dist/config.json <<JSON
 { "region": "${AWS_DEFAULT_REGION}", "userPoolId": "$(out "$LOGINS" UserPoolId)",
   "clientId": "$(out "$LOGINS" AppClientId)", "apiBase": "", "ingestUrl": "$(out obs-phaseT2 IngestEndpoint)",

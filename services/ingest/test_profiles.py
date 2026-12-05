@@ -150,3 +150,10 @@ def test_string_table_values_and_keys():
         KeyValue(key_strindex=len(strings), value=AnyValue(string_value_strindex=len(strings) + 1)))
     doc, *_ = profiles.to_rows(req, T0, 0, 2 * T0)
     assert by_service(doc[profiles.TOP]).keys() == {"redis-server"}
+
+
+def test_otlp_default_path_v1development(fh):
+    e = event(sp.checkout(T0).SerializeToString())
+    e["path"] = "/v1development/profiles"
+    assert ingest.handler(e, None)["statusCode"] == 200
+    assert set(by_service(stored(fh))) == {"checkout", "nginx", "payments"}

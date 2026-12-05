@@ -221,6 +221,14 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/v1/*"
 
+  IngestProfilesDevPermission:     # POST /v1development/profiles (the OTLP exporter's default for profiles)
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref IngestFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/v1development/profiles"
+
   # Web monitoring: browsers POST (and may preflight with OPTIONS) /v1/rum, a public route.
   RumPermission:
     Type: AWS::Lambda::Permission
@@ -316,6 +324,14 @@ Resources:
   ProfilesResource:
     Type: AWS::ApiGateway::Resource
     Properties: { RestApiId: !Ref Api, ParentId: !Ref V1Resource, PathPart: profiles }
+  # The collector's OTLP/HTTP exporter sends profiles to <endpoint>/v1development/profiles unless told
+  # otherwise (the signal is still in development): take that path too.
+  V1DevelopmentResource:
+    Type: AWS::ApiGateway::Resource
+    Properties: { RestApiId: !Ref Api, ParentId: !GetAtt Api.RootResourceId, PathPart: v1development }
+  ProfilesDevResource:
+    Type: AWS::ApiGateway::Resource
+    Properties: { RestApiId: !Ref Api, ParentId: !Ref V1DevelopmentResource, PathPart: profiles }
   QueryResource:
     Type: AWS::ApiGateway::Resource
     Properties: { RestApiId: !Ref Api, ParentId: !Ref V1Resource, PathPart: query }
@@ -403,6 +419,21 @@ Resources:
     Properties:
       RestApiId: !Ref Api
       ResourceId: !Ref ProfilesResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${IngestFunction.Arn}/invocations"
+        TimeoutInMillis: 29000
+
+  ProfilesDevMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ProfilesDevResource
       HttpMethod: POST
       AuthorizationType: CUSTOM
       AuthorizerId: !Ref Authorizer
@@ -1300,7 +1331,7 @@ Resources:
 
   DeploymentV28:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [LogsMethod, TracesMethod, MetricsMethod, ProfilesMethod, CloudWatchMetricsMethod, CloudWatchLogsMethod, QueryMethod, QueryJobMethod, QueryJobCancelMethod, McpMethod, RumMethod, InvalidApiKeyResponse,
+    DependsOn: [LogsMethod, TracesMethod, MetricsMethod, ProfilesMethod, ProfilesDevMethod, CloudWatchMetricsMethod, CloudWatchLogsMethod, QueryMethod, QueryJobMethod, QueryJobCancelMethod, McpMethod, RumMethod, InvalidApiKeyResponse,
                 Default5xxResponse, IntegrationFailureResponse]
     Properties:
       RestApiId: !Ref Api

@@ -16,8 +16,13 @@
 # Optional --gpu (servers with NVIDIA GPUs, the driver and Docker with NVIDIA's container toolkit):
 # runs NVIDIA's dcgm-exporter in Docker and sends each GPU's usage, memory, temperature, power and
 # errors (Leasyd > GPUs). Slurm: set DCGM_HPC_JOB_DIR to your job-mapping directory to see jobs.
+# Optional --profiling: CPU profiling of every process on the server (OpenTelemetry's eBPF profiler,
+# its own collector build, as the systemd service leasyd-profiler): which functions use the CPU, as
+# flame graphs (Leasyd > Profiling). About 20 samples a second per CPU; no code change. Names follow
+# the process's OTEL_SERVICE_NAME, else its program. Linux 5.10+. Profiles are a beta signal in
+# OpenTelemetry, so this is beta in Leasyd too. Re-running without it turns profiling off.
 #
-#   sudo LEASYD_API_KEY=obs_... bash setup.sh [--sample-app] [--gpu] [--ebpf-traces PERCENT|off] [--no-ebpf]
+#   sudo LEASYD_API_KEY=obs_... bash setup.sh [--sample-app] [--gpu] [--profiling] [--ebpf-traces PERCENT|off] [--no-ebpf]
 #
 # Amazon Linux 2023 or Ubuntu 22.04+/24.04, x86_64 or arm64. Safe to re-run (to change the key too).
 set -euo pipefail
@@ -27,15 +32,19 @@ HOST_SERVICE="${HOST_SERVICE:-ec2-host}"      # service name for the server's ow
 OTELCOL_VERSION="${OTELCOL_VERSION:-0.161.0}"
 DCGM_IMAGE="${DCGM_IMAGE:-nvcr.io/nvidia/k8s/dcgm-exporter:4.6.1-4.8.4-distroless}"
 OBI_VERSION="${OBI_VERSION:-v0.14.0}"
+PROFILER_VERSION="0.166.0"     # OpenTelemetry Collector for eBPF profiling (otelcol-ebpf-profiler), pinned:
+PROFILER_SHA256_amd64="d0f999c721d8a3bc8a6f20f822c510fca8cfc40231f497dd09d7d65b7c470bd6"
+PROFILER_SHA256_arm64="824e0d1c37bde12915a0b4b37666aaae7e7764fc33fef63341fde28097a3a900"
 INSTALL_BASE="${LEASYD_INSTALL_BASE:-https://app.leasyd.com/install}"
-SAMPLE_APP=false GPU=false EBPF=true EBPF_TRACES=10
+SAMPLE_APP=false GPU=false EBPF=true EBPF_TRACES=10 PROFILING=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --sample-app) SAMPLE_APP=true ;;
     --gpu) GPU=true ;;
+    --profiling) PROFILING=true ;;
     --no-ebpf) EBPF=false ;;
     --ebpf-traces) EBPF_TRACES="${2:?--ebpf-traces needs a percentage or off}"; shift ;;
-    *) echo "unknown option $1 (options: --sample-app, --gpu, --ebpf-traces PERCENT|off, --no-ebpf)" >&2; exit 2 ;;
+    *) echo "unknown option $1 (options: --sample-app, --gpu, --profiling, --ebpf-traces PERCENT|off, --no-ebpf)" >&2; exit 2 ;;
   esac
   shift
 done
@@ -211,6 +220,75 @@ elif [[ -f /etc/systemd/system/leasyd-ebpf.service ]]; then
   systemctl disable --now leasyd-ebpf >/dev/null 2>&1 || true
 fi
 
+if $PROFILING; then
+  echo "== CPU profiling: OpenTelemetry eBPF profiler ${PROFILER_VERSION} (every process on this server, no code change)"
+  kmin=5.10; kver="$(uname -r | cut -d- -f1)"
+  if [[ "$(printf '%s\n%s\n' "$kmin" "$kver" | sort -V | head -n1)" != "$kmin" ]]; then
+    echo "!! Linux ${kver} is older than ${kmin}: profiling skipped" >&2; PROFILING=false
+  fi
+fi
+if $PROFILING; then
+  mkdir -p /etc/leasyd
+  if [[ ! -x /usr/local/bin/otelcol-ebpf-profiler || "$(cat /etc/leasyd/profiler.version 2>/dev/null)" != "$PROFILER_VERSION" ]]; then
+    d="$(mktemp -d)"
+    curl -fsSL -o "$d/p.tgz" "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${PROFILER_VERSION}/otelcol-ebpf-profiler_${PROFILER_VERSION}_linux_${ARCH}.tar.gz"
+    want="PROFILER_SHA256_${ARCH}"
+    echo "${!want}  $d/p.tgz" | sha256sum -c --quiet || { echo "!! the profiler download didn't match its checksum" >&2; exit 1; }
+    tar -xzf "$d/p.tgz" -C "$d" otelcol-ebpf-profiler && install -m 755 "$d/otelcol-ebpf-profiler" /usr/local/bin/ && rm -rf "$d"
+    echo "$PROFILER_VERSION" > /etc/leasyd/profiler.version
+  fi
+  cat > /etc/leasyd/profiler.yaml <<'YAML'
+# Leasyd's CPU profiler (setup.sh --profiling): OpenTelemetry's eBPF profiler samples every process
+# (about 20 times a second per CPU) and sends its profiles to Leasyd's /v1/profiles every 30 s.
+receivers:
+  profiling:
+    reporter_interval: 30s
+    include_env_vars: "OTEL_SERVICE_NAME"     # a process's service name, as its traces have it
+processors:
+  resourcedetection:                          # host.name, host.id, cloud.region, ...
+    detectors: [env, ec2, system]
+    timeout: 5s
+    override: false
+exporters:
+  otlphttp/leasyd:
+    endpoint: ${env:LEASYD_ENDPOINT}
+    profiles_endpoint: ${env:LEASYD_ENDPOINT}/v1/profiles
+    headers: { x-api-key: "${env:LEASYD_API_KEY}" }
+    compression: gzip
+service:
+  telemetry:
+    logs: { level: warn }
+  pipelines:
+    profiles:
+      receivers: [profiling]
+      processors: [resourcedetection]
+      exporters: [otlphttp/leasyd]
+YAML
+  # The key stays out of the config file, in the service's environment file (readable by root only).
+  cat > /etc/leasyd/profiler.env <<CONF
+LEASYD_API_KEY=${LEASYD_API_KEY}
+LEASYD_ENDPOINT=${LEASYD_ENDPOINT}
+CONF
+  chmod 600 /etc/leasyd/profiler.env
+  cat > /etc/systemd/system/leasyd-profiler.service <<'UNIT'
+[Unit]
+Description=Leasyd CPU profiler (OpenTelemetry eBPF profiler)
+After=network-online.target
+[Service]
+EnvironmentFile=/etc/leasyd/profiler.env
+ExecStart=/usr/local/bin/otelcol-ebpf-profiler --feature-gates=+service.profilesSupport --config=/etc/leasyd/profiler.yaml
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now leasyd-profiler >/dev/null
+  systemctl restart leasyd-profiler
+elif [[ -f /etc/systemd/system/leasyd-profiler.service ]]; then
+  systemctl disable --now leasyd-profiler >/dev/null 2>&1 || true
+fi
+
 if $SAMPLE_APP; then
   echo "== installing the sample shop (services shop-api and inventory) and its traffic"
   APP=/opt/leasyd-sample
@@ -325,6 +403,13 @@ if systemctl is-active --quiet otelcol-contrib; then
   echo "Data shows up in Leasyd within a minute or two: Dashboards > Leasyd - Hosts, Metrics (service ${HOST_SERVICE}), Logs$($SAMPLE_APP && echo ", Traces (shop-api, inventory)")$($GPU && echo ", GPUs")."
   echo "Its own log: sudo journalctl -u otelcol-contrib -f"
   $EBPF && echo "eBPF: every app on this server appears on Leasyd > Service map within a few minutes (log: sudo journalctl -u leasyd-ebpf -f)"
+  if $PROFILING; then
+    if systemctl is-active --quiet leasyd-profiler; then
+      echo "Profiling: flame graphs on Leasyd > Profiling within a couple of minutes (log: sudo journalctl -u leasyd-profiler -f)"
+    else
+      echo "!! The profiler did not start; see: sudo journalctl -u leasyd-profiler -n 50" >&2
+    fi
+  fi
 else
   echo "The collector did not start; see: sudo journalctl -u otelcol-contrib -n 50" >&2
   exit 1

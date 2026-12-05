@@ -1,0 +1,108 @@
+# Leasyd for Kubernetes: the CPU profiler, OpenTelemetry's eBPF profiler (its own collector build,
+# otelcol-ebpf-profiler), one per node. It samples every process on its node about 20 times a second
+# per CPU, with no change to the apps, and sends the profiles to Leasyd's /v1/profiles every 30 s:
+# which functions use the CPU, as flame graphs (Leasyd > Profiling). Each process is named after its
+# OTEL_SERVICE_NAME, else its pod's workload (Deployment, StatefulSet, ...). Profiles are a beta signal
+# in OpenTelemetry, so this is beta in Leasyd too.
+# Applied by leasyd-k8s.sh --profiling, which fills in __CLUSTER__ and __CONFIG_HASH__.
+#
+# Needs: Linux 5.10+, and pods that may run privileged with the host's process IDs (not GKE Autopilot
+# or EKS Fargate).
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: leasyd-profiler, namespace: leasyd }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: leasyd-profiler }
+rules:                         # read-only: to name each process after its pod's workload (k8sattributes)
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: leasyd-profiler }
+subjects: [{ kind: ServiceAccount, name: leasyd-profiler, namespace: leasyd }]
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: leasyd-profiler }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: leasyd-profiler, namespace: leasyd }
+data:
+  profiler.yaml: |
+    receivers:
+      profiling:
+        reporter_interval: 30s
+        include_env_vars: "OTEL_SERVICE_NAME"
+    processors:
+      k8sattributes:                   # the pod, namespace and workload of each container
+        filter: { node_from_env_var: K8S_NODE_NAME }
+        pod_association:
+          - sources: [{ from: resource_attribute, name: container.id }]
+        extract:
+          metadata: [k8s.namespace.name, k8s.pod.name, k8s.container.name, k8s.deployment.name,
+                     k8s.statefulset.name, k8s.daemonset.name, k8s.cronjob.name, k8s.job.name, k8s.node.name]
+      resource:
+        attributes:
+          - { key: k8s.cluster.name, value: "__CLUSTER__", action: upsert }
+    exporters:
+      otlphttp/leasyd:
+        endpoint: ${env:LEASYD_ENDPOINT}
+        profiles_endpoint: ${env:LEASYD_ENDPOINT}/v1/profiles
+        headers: { x-api-key: "${env:LEASYD_API_KEY}" }
+        compression: gzip
+    service:
+      telemetry:
+        logs: { level: warn }
+      pipelines:
+        profiles:
+          receivers: [profiling]
+          processors: [k8sattributes, resource]
+          exporters: [otlphttp/leasyd]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: leasyd-profiler, namespace: leasyd, labels: { app.kubernetes.io/name: leasyd-profiler } }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: leasyd-profiler } }
+  updateStrategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 25% } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: leasyd-profiler }
+      annotations: { leasyd.com/config: "__CONFIG_HASH__" }   # a config change restarts the pods
+    spec:
+      serviceAccountName: leasyd-profiler
+      hostPID: true                    # sees every process on the node
+      tolerations: [{ operator: Exists }]
+      priorityClassName: system-node-critical
+      containers:
+        - name: profiler
+          # OpenTelemetry Collector for eBPF profiling 0.166.0 (multi-arch), pinned by digest
+          image: otel/opentelemetry-collector-ebpf-profiler:0.166.0@sha256:77e3961436c096c505f9cf551a8b612cd56e5333bfb56adba5f1b22a2bde425d
+          args: ["--feature-gates=+service.profilesSupport", "--config=/config/profiler.yaml"]
+          securityContext: { privileged: true, runAsUser: 0 }
+          env:
+            - name: K8S_NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: LEASYD_API_KEY
+              valueFrom: { secretKeyRef: { name: leasyd-api-key, key: api-key } }
+            - name: LEASYD_ENDPOINT
+              value: __ENDPOINT__
+          resources:
+            requests: { cpu: 50m, memory: 200Mi }
+            limits: { memory: 700Mi }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: debugfs, mountPath: /sys/kernel/debug }
+      volumes:
+        - name: config
+          configMap: { name: leasyd-profiler }
+        - name: debugfs
+          hostPath: { path: /sys/kernel/debug }

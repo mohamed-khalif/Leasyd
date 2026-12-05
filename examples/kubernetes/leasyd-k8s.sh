@@ -3,7 +3,7 @@
 # nodes, workloads, pods, events and logs, its NVIDIA GPUs (usage, health, cost) when it has some,
 # and, with eBPF, every app's requests, errors, latency, connections and traces, with no code change.
 #
-#   LEASYD_API_KEY=obs_... bash leasyd-k8s.sh --cluster prod-eu [--gpu] [--no-logs]
+#   LEASYD_API_KEY=obs_... bash leasyd-k8s.sh --cluster prod-eu [--gpu] [--profiling] [--no-logs]
 #                                             [--ebpf-traces PERCENT|off] [--no-ebpf]
 #   bash leasyd-k8s.sh --uninstall
 #
@@ -16,6 +16,8 @@
 #   leasyd-ebpf     unless --no-ebpf: OpenTelemetry eBPF Instrumentation, one per node (ebpf.yaml).
 #                   Traces kept: all with an error, all slower than 1 s, and PERCENT % of the rest
 #                   (--ebpf-traces, default 10; off: none, metrics only)
+#   leasyd-profiler with --profiling: OpenTelemetry's eBPF profiler, one per node (profiler.yaml): CPU
+#                   flame graphs of every process (beta). Without it, a profiler from an earlier run is removed.
 # The API key goes into the Secret leasyd/leasyd-api-key, never into Helm values.
 # Needs kubectl (pointing at the cluster) and helm 3. Safe to re-run (to change the key too).
 set -euo pipefail
@@ -24,11 +26,12 @@ ENDPOINT="${LEASYD_ENDPOINT:-https://ingest.leasyd.com}"
 NS=leasyd
 OTEL_CHART_VERSION="${OTEL_CHART_VERSION:-0.176.0}"
 OBI_VERSION="${OBI_VERSION:-v0.14.0}"
-CLUSTER="" GPU=false LOGS=true UNINSTALL=false EBPF=true EBPF_TRACES=10
+CLUSTER="" GPU=false LOGS=true UNINSTALL=false EBPF=true EBPF_TRACES=10 PROFILING=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --cluster) CLUSTER="${2:?--cluster needs a name}"; shift 2 ;;
     --gpu) GPU=true; shift ;;
+    --profiling) PROFILING=true; shift ;;
     --no-logs) LOGS=false; shift ;;
     --no-ebpf) EBPF=false; shift ;;
     --ebpf-traces) EBPF_TRACES="${2:?--ebpf-traces needs a percentage or off}"; shift 2 ;;
@@ -43,7 +46,7 @@ done
 
 if $UNINSTALL; then
   for r in leasyd-agent leasyd-cluster leasyd-dcgm; do helm uninstall "$r" -n "$NS" 2>/dev/null || true; done
-  kubectl delete clusterrolebinding,clusterrole leasyd-ebpf --ignore-not-found >/dev/null
+  kubectl delete clusterrolebinding,clusterrole leasyd-ebpf leasyd-profiler --ignore-not-found >/dev/null
   kubectl delete namespace "$NS" --ignore-not-found
   echo "Leasyd removed from this cluster"
   exit 0
@@ -60,7 +63,7 @@ here="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
 fetch() {   # the values files: next to this script when run from a checkout, else from Leasyd
   if [[ -n "$here" && -f "$here/$1" ]]; then cp "$here/$1" "$tmp/$1"; else curl -fsSL "$BASE/$1" -o "$tmp/$1"; fi
 }
-for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml; do fetch "$f"; done
+for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml profiler.yaml; do fetch "$f"; done
 
 echo "== namespace $NS and the API key Secret"
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -124,11 +127,23 @@ else
   kubectl delete -f "$tmp/ebpf.yaml" --ignore-not-found >/dev/null 2>&1 || true
 fi
 
+if $PROFILING; then
+  echo "== leasyd-profiler (OpenTelemetry eBPF profiler, one per node: CPU flame graphs)"
+  sed -e "s#__CLUSTER__#$CLUSTER#" -e "s#__ENDPOINT__#$ENDPOINT#" \
+      -e "s/__CONFIG_HASH__/$(sha256sum < "$tmp/profiler.yaml" | cut -c1-12)-$CLUSTER/" "$tmp/profiler.yaml" > "$tmp/profiler.out.yaml"
+  kubectl apply -f "$tmp/profiler.out.yaml" >/dev/null
+  kubectl -n "$NS" rollout status daemonset/leasyd-profiler --timeout 5m >/dev/null ||
+    echo "!! the profiler didn't start on every node: kubectl -n $NS logs -l app.kubernetes.io/name=leasyd-profiler" >&2
+else
+  kubectl delete -f "$tmp/profiler.yaml" --ignore-not-found >/dev/null 2>&1 || true
+fi
+
 kubectl -n "$NS" get pods -o wide
 cat <<EOF
 
 Leasyd now receives cluster "$CLUSTER". Within a minute or two: Leasyd > Kubernetes$($GPU && echo " and GPUs")$($EBPF && echo ",
-and every app in the cluster on Leasyd > Service map (eBPF: no code changes)").
+and every app in the cluster on Leasyd > Service map (eBPF: no code changes)")$($PROFILING && echo ",
+and CPU flame graphs of every process on Leasyd > Profiling (beta)").
 Apps in the cluster can send OpenTelemetry to their node's agent:
   OTEL_EXPORTER_OTLP_ENDPOINT=http://\$(NODE_IP):4318   (NODE_IP from the downward API: status.hostIP)
 Remove everything: bash leasyd-k8s.sh --uninstall
