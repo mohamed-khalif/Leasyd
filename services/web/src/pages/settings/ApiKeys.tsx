@@ -1,10 +1,10 @@
 // Settings › API keys (create with a name, list, revoke; a new key shown once) and AI tools (MCP).
 import { useState } from "react";
-import { account, KeyScope, rumSnippet } from "../../api";
+import { account, KeyScope } from "../../api";
 import { getConfig } from "../../config";
 import { Field, ownersOnly, Section, SettingsPage, SettingsProps } from "./parts";
 
-const SCOPES = { ingest: "Send data", read: "Read data (API)", browser: "Web monitoring (browser)" } as const;
+const SCOPES = { ingest: "Send data", read: "Read data (API)", browser: "Web monitoring (retired)" } as const;
 const DOCS = "https://www.leasyd.com/docs";
 const endpoint = () => getConfig().ingestUrl || "https://ingest.leasyd.com";
 
@@ -17,9 +17,8 @@ export function ApiKeys({ acc, owner, busy, act, setNote }: SettingsProps) {
   const [newKey, setNewKey] = useState<NewKey | null>(null);
   const [scope, setScope] = useState<KeyScope>("ingest");
   const [name, setName] = useState("");
-  const [origins, setOrigins] = useState("");
   const create = () => act(async () => {
-    setNewKey(await account.createKey(scope, scope === "browser" ? origins.split(/[\s,]+/).filter(Boolean) : undefined, name));
+    setNewKey(await account.createKey(scope, undefined, name));
     setName("");
   });
 
@@ -30,7 +29,6 @@ export function ApiKeys({ acc, owner, busy, act, setNote }: SettingsProps) {
         <ul className="set-links">
           <li><a href={`${DOCS}#otlp`} target="_blank" rel="noreferrer">Send data with OpenTelemetry</a></li>
           <li><a href={`${DOCS}#query-api`} target="_blank" rel="noreferrer">Query API</a></li>
-          <li><a href={`${DOCS}#web`} target="_blank" rel="noreferrer">Web monitoring</a></li>
         </ul>
       </>}>
         {owner ? (
@@ -42,16 +40,9 @@ export function ApiKeys({ acc, owner, busy, act, setNote }: SettingsProps) {
               <select className="select" value={scope} onChange={(e) => setScope(e.target.value as KeyScope)} aria-label="Key can">
                 <option value="ingest">Send data (for your apps)</option>
                 <option value="read">Read data (for scripts using the query API, and AI tools)</option>
-                <option value="browser">Web monitoring (a public key for your website's pages)</option>
               </select>
             </Field>
-            {scope === "browser" && (
-              <Field label="Your site" hint="The pages the script runs on. Separate several with commas.">
-                <input className="input" required value={origins} onChange={(e) => setOrigins(e.target.value)}
-                       placeholder="https://shop.example.com" aria-label="Allowed origins (comma-separated)" />
-              </Field>
-            )}
-            <div><button className="btn primary" disabled={busy || (scope === "browser" && !origins.trim())}>Create key</button></div>
+            <div><button className="btn primary" disabled={busy}>Create key</button></div>
           </form>
         ) : ownersOnly("create and revoke API keys")}
         {newKey && <NewKeyBox k={newKey} onCopied={() => setNote("Copied.")} onDone={() => setNewKey(null)} />}
@@ -91,18 +82,14 @@ OTEL_SERVICE_NAME=my-service`}</pre>
 function NewKeyBox({ k, onCopied, onDone }: { k: NewKey; onCopied: () => void; onDone: () => void }) {
   return (
     <div className="newkey">
-      {k.scope === "browser" ? <>
-        <b>New browser key{k.name ? ` “${k.name}”` : ""}: add this to every page of your site, before &lt;/head&gt;.</b>
-        <span className="faint">It's public by design: it can only send web-monitoring events, and only from {k.origins?.join(", ")}. It works at once.</span>
-        <pre className="code">{rumSnippet(k.api_key)}</pre>
-      </> : <>
+      <>
         <b>New key{k.name ? ` “${k.name}”` : ""}: copy it now, it won't be shown again.</b>
         <span className="faint">It starts working within about 2 minutes (until then, data sent with it is refused with 403).</span>
         {k.scope === "read" && <>
           <span className="faint">To use it from Claude Code (other AI tools: <a href="#/settings/ai-tools">AI tools</a>):</span>
           <pre className="code">{mcpCommand(k.api_key)}</pre>
         </>}
-      </>}
+      </>
       <div className="newkey-row">
         <code className="mono">{k.api_key}</code>
         <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(k.api_key).then(onCopied)}>Copy</button>

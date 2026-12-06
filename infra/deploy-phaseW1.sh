@@ -32,7 +32,7 @@ LOGINS=obs-state; aws cloudformation describe-stacks --stack-name obs-state >/de
 # Install files the Get started page links to (<app>/install/...), from examples/.
 mkdir -p services/web/dist/install
 cp examples/ec2/setup.sh services/web/dist/install/collector.sh
-cp examples/ruby/leasyd_runtime_metrics.rb examples/aws/lambda-sample.yaml examples/web/leasyd-rum.js \
+cp examples/ruby/leasyd_runtime_metrics.rb \
   examples/aws/ecs-ebpf.yaml \
   services/web/dist/install/
 # The CPU profiler (setup.sh --profiling): OpenTelemetry's official otelcol-ebpf-profiler release, unchanged,

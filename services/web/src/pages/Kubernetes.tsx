@@ -207,7 +207,7 @@ function Nodes({ nodes }: Props) {
                 <td className="num" title={`${fmtBytes(n.mem)} of ${fmtBytes(n.alloc_mem)}`}><Bar used={n.mem} total={n.alloc_mem} /></td>
                 <td className="num"><Bar used={n.fs_used} total={n.fs_cap} /></td>
                 <td className="num">{n.pods}{n.alloc_pods ? <span className="faint"> / {n.alloc_pods}</span> : null}</td>
-                <td className="num">{n.gpus ? <a href="#/gpus">{n.gpus}</a> : <span className="faint">–</span>}</td>
+                <td className="num">{n.gpus ? <a href="#/profiling/gpus">{n.gpus}</a> : <span className="faint">–</span>}</td>
               </tr>
             ))}</tbody>
           </table>)}</Capped>

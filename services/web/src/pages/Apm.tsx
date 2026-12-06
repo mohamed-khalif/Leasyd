@@ -145,7 +145,6 @@ function ServiceDetail({ ctx, node, edges }: { ctx: Ctx; node: Svc; edges: Edge[
             <button className="btn" onClick={go(`/dashboards/${RUNTIME_DASHBOARDS[a.language][0]}?service_name=${svc}`)}>{RUNTIME_DASHBOARDS[a.language][1]}</button>}
           {a.k8s_namespace && <button className="btn" onClick={go(`/kubernetes?tab=workloads&namespace=${encodeURIComponent(a.k8s_namespace)}`)}>Kubernetes</button>}
           {a.host && <button className="btn" onClick={go(`/dashboards/builtin-hosts?host_name=${encodeURIComponent(a.host)}`)}>Host</button>}
-          {a.platform === "aws_lambda" && <button className="btn" onClick={go(`/lambda/${svc}`)}>Lambda function</button>}
         </div>
       </div>
       <div className="svc-tiles">

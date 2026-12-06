@@ -3,7 +3,8 @@
 > **Retired (2026-12-06):** Leasyd no longer takes CloudWatch metrics or logs: the
 > `/v1/aws/cloudwatch-metrics` and `/v1/aws/cloudwatch-logs` endpoints are off, and the Get started page
 > no longer offers these templates. They are kept here (and the ingest code that reads them) for when
-> they come back. `lambda-sample.yaml` is still in use.
+> they come back. AWS Lambda as its own page (and `lambda-sample.yaml` on Get started) was retired on
+> 2026-12-06 too; functions instrumented with OpenTelemetry still show up under APM and Traces.
 
 **`cloudwatch-metrics.yaml`** sends your account's CloudWatch metrics (AWS Lambda; optionally two
 more namespaces such as AWS/SQS) to Leasyd every minute: a CloudWatch metric stream, through

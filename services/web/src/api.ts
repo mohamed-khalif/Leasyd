@@ -153,14 +153,6 @@ export type Account = {
   you: { email: string; role: "owner" | "member" }; users: AccountUser[]; keys: AccountKey[];
   limits: { keys: number; users: number };
 };
-/** The web-monitoring script tag for a browser key (served by the app at /install/). */
-export function rumSnippet(key: string, app = "my-website"): string {
-  const c = getConfig();
-  return `<script src="${location.origin}/install/leasyd-rum.js" defer
-  data-key="${key}" data-app="${app}"
-  data-endpoint="${(c.ingestUrl || location.origin).replace(/\/$/, "")}/v1/rum"></script>`;
-}
-
 export const account = {
   get: () => call<Account>("/v1/app/account"),
   invite: (email: string, role: "owner" | "member" = "member") =>

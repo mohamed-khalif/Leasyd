@@ -1,4 +1,4 @@
-// Pieces of the span view shared by Traces and Lambda: the span type, a key/value list, and a
+// Pieces of the span view shared by Traces and APM: the span type, a key/value list, and a
 // span's duration against its operation's other spans.
 import { records } from "../api";
 import { fmtMs, fmtNum, fmtPercent } from "../lib/format";

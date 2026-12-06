@@ -203,7 +203,6 @@ function ServicePanel({ ctx, node, minutes, edges, onClose }: { ctx: Ctx; node: 
               <button className="btn" onClick={() => ctx.go(`/dashboards/${RUNTIME_DASHBOARDS[a.language][0]}?service_name=${encodeURIComponent(node.service)}`)}>
                 {RUNTIME_DASHBOARDS[a.language][1]}</button>}
             {a.host && <button className="btn" onClick={() => ctx.go(`/dashboards/builtin-hosts?host_name=${encodeURIComponent(a.host)}`)}>Host dashboard</button>}
-            {a.platform === "aws_lambda" && <button className="btn" onClick={() => ctx.go(`/lambda/${encodeURIComponent(node.service)}`)}>Lambda function</button>}
           </div>
         </div>
       ) : (

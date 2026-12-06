@@ -7,15 +7,15 @@
 // itself under /install/ (infra/deploy-phaseW1.sh copies them from examples/).
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { fmtNum } from "../lib/format";
-import { account, query, records, rumSnippet } from "../api";
+import { account, query, records } from "../api";
 import type { Ctx } from "../App";
 import { useAccount } from "../useAccount";
 import { getConfig } from "../config";
-import { IconAgent, IconCheck, IconGlobe, IconGpu, IconK8s, IconKey, IconLambda, IconServer } from "../icons";
+import { IconAgent, IconCheck, IconGpu, IconK8s, IconKey, IconServer } from "../icons";
 
-type Source = "server" | "kubernetes" | "gpu" | "java" | "nodejs" | "python" | "ruby" | "other" | "agents" | "lambda" | "ecs" | "web";
+type Source = "server" | "kubernetes" | "gpu" | "java" | "nodejs" | "python" | "ruby" | "other" | "agents" | "ecs";
 type Signal = "Traces" | "Logs" | "Metrics" | "Events";
-type Group = "apps" | "infra" | "web" | "cloud";
+type Group = "apps" | "infra" | "cloud";
 interface SourceInfo { id: Source; name: string; desc: string; group: Group; icon: ReactNode; signals: Signal[] }
 
 // Languages get a short monogram rather than a logo.
@@ -30,14 +30,11 @@ const SOURCES: SourceInfo[] = [
   { id: "server", name: "Linux server", desc: "The server and every app on it, no code", group: "infra", icon: <IconServer />, signals: ["Logs", "Metrics", "Traces"] },
   { id: "kubernetes", name: "Kubernetes", desc: "The cluster and every app in it, one command", group: "infra", icon: <IconK8s />, signals: ["Logs", "Metrics", "Traces", "Events"] },
   { id: "gpu", name: "NVIDIA GPUs", desc: "Usage, health and cost", group: "infra", icon: <IconGpu />, signals: ["Metrics"] },
-  { id: "web", name: "Website (real users)", desc: "Real visitors' speed and errors", group: "web", icon: <IconGlobe />, signals: ["Events"] },
-  { id: "lambda", name: "AWS Lambda", desc: "Each invocation, with its logs", group: "cloud", icon: <IconLambda />, signals: ["Traces", "Logs"] },
   { id: "ecs", name: "Amazon ECS on EC2", desc: "Every container, no code changes", group: "cloud", icon: <IconServer />, signals: ["Metrics", "Traces"] },
 ];
 const GROUPS: [Group, string, string][] = [
   ["apps", "Your apps", "Any language, through OpenTelemetry"],
   ["infra", "Infrastructure", "On any cloud or your own hardware"],
-  ["web", "Websites", "What real visitors experience"],
   ["cloud", "Cloud integrations", "Data your cloud provider already collects"],
 ];
 const SIGNALS = ["traces", "logs", "metrics"] as const;
@@ -347,25 +344,6 @@ LeasydRuntimeMetrics.start`}</Code>
           <p className="muted">Runtime metrics (CPU, memory, garbage collection): see <b>Dashboards › Leasyd - Ruby</b>.</p>
         </>
       );
-    case "lambda":
-      return (
-        <>
-          <p><b>Each invocation, with its logs</b>: add the OpenTelemetry Lambda layer for your runtime to the function, and set (Java: <code className="mono">/opt/otel-handler</code>):</p>
-          <Code>{`AWS_LAMBDA_EXEC_WRAPPER=/opt/otel-instrument
-OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}
-OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-OTEL_EXPORTER_OTLP_HEADERS=x-api-key=${key}`}</Code>
-          <p className="muted">
-            Functions appear under <b>AWS Lambda</b> with their first traced invocation. To see the invocation page first, deploy our sample
-            function (invoked 5 times a minute, fails now and then) with AWS credentials:
-          </p>
-          <Code>{`curl -fsSL -o leasyd-lambda-sample.yaml ${site}/install/lambda-sample.yaml
-aws cloudformation deploy --stack-name leasyd-lambda-sample \\
-  --template-file leasyd-lambda-sample.yaml --capabilities CAPABILITY_IAM \\
-  --parameter-overrides LeasydApiKey=${key} LeasydEndpoint=${endpoint}`}</Code>
-          <p className="muted">Delete the stack to stop.</p>
-        </>
-      );
     case "ecs":
       return (
         <>
@@ -398,8 +376,6 @@ opentelemetry-instrument python my_agent.py`}</Code>
           </p>
         </>
       );
-    case "web":
-      return <WebGuide />;
     case "other":
       return (
         <>
@@ -412,39 +388,4 @@ opentelemetry-instrument python my_agent.py`}</Code>
         </>
       );
   }
-}
-
-/** Web monitoring: a public browser key for the site's origins (not the API key above), then one script tag. */
-function WebGuide() {
-  const [origins, setOrigins] = useState("");
-  const [key, setKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    setBusy(true); setError(null);
-    try { setKey((await account.createKey("browser", origins.split(/[\s,]+/).filter(Boolean))).api_key); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  };
-  return (
-    <>
-      <p>Real users' page loads, Core Web Vitals (LCP, INP, CLS), JavaScript errors and slow or failed API calls, from a small
-        script on your site (about 4 KB gzipped, no cookies, URLs sent without query strings). It needs a <b>browser key</b>:
-        public by design, it can only send web events, and only from the sites you list.</p>
-      {key ? <>
-        <p>Add this to every page, before <code className="mono">&lt;/head&gt;</code> (set <code className="mono">data-app</code> to your site's name):</p>
-        <Code>{rumSnippet(key)}</Code>
-        <p className="muted">Calls from the page to its own origin carry a trace header, so a slow page links to the backend trace; list other
-          API origins in <code className="mono">data-trace-origins</code> (they must accept the <code className="mono">traceparent</code> header).
-          Then see <b>Explore › Web</b>.</p>
-      </> : <>
-        <div className="start-row">
-          <input className="input grow" value={origins} onChange={(e) => setOrigins(e.target.value)}
-            placeholder="Your site, e.g. https://shop.example.com (several: comma-separated)" aria-label="Your site's address" />
-          <button className="btn primary" disabled={busy || !origins.trim()} onClick={create}>{busy ? "Creating…" : "Create browser key"}</button>
-        </div>
-        {error && <div className="form-error" role="alert">{error}</div>}
-        <p className="faint">Owners create keys; others can find browser keys in Settings › API keys.</p>
-      </>}
-    </>
-  );
 }

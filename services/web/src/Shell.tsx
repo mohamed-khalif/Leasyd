@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fmtDay } from "./lib/format";
-import { IconClock, IconDash, IconLogo, IconLogs, IconMetrics, IconMoon, IconOut, IconPulse, IconRefresh, IconSun, IconTarget, IconTraces, IconBell, IconFlask, IconDb, IconGear, IconSpark, IconMap, IconLambda, IconGlobe, IconStart, IconFilter, IconK8s, IconFlame, IconGpu, IconAgent, IconServer } from "./icons";
+import { IconClock, IconDash, IconLogo, IconLogs, IconMetrics, IconMoon, IconOut, IconPulse, IconRefresh, IconSun, IconTarget, IconTraces, IconBell, IconFlask, IconDb, IconGear, IconSpark, IconMap, IconStart, IconFilter, IconK8s, IconFlame, IconAgent, IconServer } from "./icons";
 import { customRange, keptFrom, MAX_CUSTOM_DAYS, RANGES, Range, rangeWindow, RETENTION_DAYS } from "./time";
 import { busyCount, onBusy } from "./limiter";
 import { useAccount } from "./useAccount";
@@ -86,13 +86,10 @@ export function Shell(p: Props) {
         <div className="nav-section">Applications</div>
         {link("/apm", "APM", <IconServer />, p.path.startsWith("/apm"))}
         {link("/services", "Service Map", <IconMap />, p.path.startsWith("/services"))}
-        {link("/web", "Web (real users)", <IconGlobe />, p.path.startsWith("/web"))}
-        {link("/agents", "AI agents", <IconAgent />, p.path.startsWith("/agents"))}
-        {link("/lambda", "AWS Lambda", <IconLambda />, p.path.startsWith("/lambda"))}
-        {link("/profiling", "Profiling (beta)", <IconFlame />, p.path.startsWith("/profiling"))}
         <div className="nav-section">Infrastructure</div>
+        {link("/agents", "AI agents", <IconAgent />, p.path.startsWith("/agents"))}
+        {link("/profiling", "Profiling", <IconFlame />, p.path.startsWith("/profiling") || p.path.startsWith("/gpus"))}
         {link("/kubernetes", "Kubernetes", <IconK8s />, p.path.startsWith("/kubernetes"))}
-        {link("/gpus", "GPUs", <IconGpu />, p.path.startsWith("/gpus"))}
         <div className="nav-section">Analyze</div>
         {link("/dashboards", "Dashboards", <IconDash />, p.path.startsWith("/dashboards"))}
         {link("/report", "Report", <IconDash />, p.path.startsWith("/report"))}

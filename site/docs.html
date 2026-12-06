@@ -48,7 +48,6 @@
       <a href="#servers">Linux servers</a>
       <a href="#kubernetes">Kubernetes</a>
       <a href="#gpus">NVIDIA GPUs</a>
-      <a href="#lambda">AWS Lambda</a>
       <a href="#ebpf">Every app, no code (eBPF)</a>
       <a href="#limits">Limits and answers</a>
       <b>Use it</b>
@@ -57,7 +56,6 @@
       <a href="#checks">Synthetic checks</a>
       <a href="#drop-rules">Drop rules</a>
       <a href="#query-api">Query API</a>
-      <a href="#web">Web monitoring</a>
       <a href="#mcp">AI agents (MCP)</a>
       <b>Account</b>
       <a href="#team">Team</a>
@@ -158,12 +156,6 @@ LEASYD_API_KEY=YOUR_KEY bash leasyd-k8s.sh --cluster prod [--gpu] [--no-logs]</c
       <p>Leasyd reads NVIDIA's dcgm-exporter: in Kubernetes add <code>--gpu</code> to the command above (if the NVIDIA GPU Operator runs, its exporter is used; otherwise one is installed on the GPU nodes); on a server with Docker and NVIDIA's container toolkit, <code>sudo LEASYD_API_KEY=YOUR_KEY bash collector.sh --gpu</code>. Slurm: point <code>DCGM_HPC_JOB_DIR</code> at your job-mapping directory.</p>
       <p>The <strong>GPUs</strong> page shows every GPU's utilization, memory, temperature and power; which workload and team holds it; what the fleet costs and what sits idle (held by a workload but under 5% busy) or unallocated, with recommendations; pods waiting for GPUs; hardware problems (XID errors with what each means and what to do, ECC errors, failed row remapping, thermal and power throttling); and daily peaks with the demand trend for planning. Costs use AWS on-demand list prices per GPU hour until you set your own in <strong>Settings › GPU prices</strong>. Label pods <code>team=&lt;name&gt;</code> to see spend by team.</p>
 
-      <h3 id="lambda">AWS Lambda</h3>
-      <ul>
-        <li><strong>Each invocation and its logs</strong>: add the OpenTelemetry Lambda layer for your runtime and set <code>AWS_LAMBDA_EXEC_WRAPPER=/opt/otel-instrument</code> plus the settings above.</li>
-      </ul>
-      <p>Functions appear under <strong>AWS Lambda</strong> in the app.</p>
-
       <h3 id="ebpf">Every app, no code (eBPF)</h3>
       <p>The Kubernetes install (<code>leasyd-k8s.sh</code>), the Linux server install and the ECS-on-EC2 template run <strong>OpenTelemetry eBPF Instrumentation</strong>, the OpenTelemetry project's eBPF agent, one per node or server. It watches every app from the Linux kernel, in any language, with no change to code, images or deployments:</p>
       <ul>
@@ -198,7 +190,7 @@ LEASYD_API_KEY=YOUR_KEY bash leasyd-k8s.sh --cluster prod [--gpu] [--no-logs]</c
       <p><strong>Logs</strong> and <strong>Traces</strong> search everything you've sent in the last 30 days: filter by service, severity, any attribute or text, and open a trace to see each span with its logs. <strong>Metrics</strong> charts any metric over time. <strong>Service map</strong> draws your services and the calls between them, from traces. <strong>Query builder</strong> and <strong>SQL</strong> answer any other question. The <strong>AI SRE</strong> can look through your data with you to explain an incident.</p>
 
       <h2 id="dashboards">Dashboards and alerts</h2>
-      <p>Leasyd comes with dashboards for the JVM, Node.js, Python, Ruby, hosts and AWS Lambda; any chart can be added to your own dashboards. <strong>Alerts</strong> watch a query (an error rate, a latency, a check failing) and email you when it crosses a threshold. <strong>SLOs</strong> track an objective such as 99.9% of requests under 300 ms.</p>
+      <p>Leasyd comes with dashboards for the JVM, Node.js, Python, Ruby, hosts, Kubernetes and NVIDIA GPUs; any chart can be added to your own dashboards. <strong>Alerts</strong> watch a query (an error rate, a latency, a check failing) and email you when it crosses a threshold. <strong>SLOs</strong> track an objective such as 99.9% of requests under 300 ms.</p>
       <p><strong>Missing data never counts as fixed.</strong> If a firing alert's query stops returning a value (the service or its collector stopped sending, for example), the alert stays firing and shows <em>no data</em>; after 3 checks in a row without data you get one <strong>NO DATA</strong> message. If no data means zero for your query (an error count, say), add <code>or vector(0)</code> to it. If Leasyd can't evaluate an alert 3 times in a row, you get one <strong>CAN'T EVALUATE</strong> message and its alerts stay as they were. Webhooks carry these as <code>"state": "no_data"</code> and <code>"state": "eval_failed"</code>, besides <code>firing</code> and <code>resolved</code>: ignore states you don't handle.</p>
 
       <h2 id="checks">Synthetic checks</h2>
@@ -233,21 +225,6 @@ LEASYD_API_KEY=YOUR_KEY bash leasyd-k8s.sh --cluster prod [--gpu] [--no-logs]</c
         <li><strong>JSON</strong>: <code>{"signal", "start", "end", "where", "group_by", "aggs", "search"}</code>; the app's <strong>Query builder</strong> shows the JSON of any query you build.</li>
       </ul>
       <p>A query still running after 20 seconds (or sent with <code>"async": true</code>) answers <code>202 {"job"}</code>; ask <code>GET /v1/query/{job}</code> until it answers 200. Limits: 600 queries a minute, and a daily search allowance that grows with how much data a query reads (the app shows today's use in Settings).</p>
-
-      <h2 id="web">Web monitoring (real users)</h2>
-      <p>See what your visitors experience: page loads, Core Web Vitals (LCP, INP, CLS, FCP, TTFB, rated as Google does), JavaScript errors and API calls from the page that fail or are slow. It's a small script (about 4 KB gzipped) with no cookies; URLs are sent without query strings or fragments, so form data and tokens in URLs stay in the browser.</p>
-      <ol>
-        <li>In the app, <strong>Settings › API keys</strong>, create a <strong>Web monitoring</strong> key and list the sites it runs on (for example <code>https://shop.example.com</code>). It's public by design: it can only send web events, and only from those sites.</li>
-        <li>Add the script to every page, before <code>&lt;/head&gt;</code>:</li>
-      </ol>
-<pre class="code"><code>&lt;script src="https://app.leasyd.com/install/leasyd-rum.js" defer
-  data-key="pub_..." data-app="shop-web" data-env="prod"
-  data-endpoint="https://ingest.leasyd.com/v1/rum"
-  data-trace-origins="https://api.example.com"&gt;&lt;/script&gt;</code></pre>
-      <p>Then open <strong>Explore › Web</strong>: per site, page views and visits, Core Web Vitals at the 75th percentile with the share of good visits, your pages, JavaScript errors, failing API calls and browsers. Open an error to replay that visit's events in order.</p>
-      <p><strong>From the page to the backend.</strong> Calls to the page's own origin, and to the origins in <code>data-trace-origins</code>, carry a W3C <code>traceparent</code> header, so a failed or slow call links to the backend trace it started (your API must allow that header in CORS). Options: <code>data-sample="0.25"</code> keeps a quarter of visits; <code>data-slow-call-ms="1000"</code> sets when a call counts as slow.</p>
-      <p><strong>If your site has a Content-Security-Policy</strong>, allow <code>script-src https://app.leasyd.com</code> and <code>connect-src https://ingest.leasyd.com</code>.</p>
-      <p>Each event is a log record of the site (service), so it's billed like any log, searchable in Logs, usable in PromQL, dashboards and alerts, and Leasyd AI can investigate it.</p>
 
       <h2 id="mcp">AI agents (MCP)</h2>
       <p>Leasyd has an MCP server, so AI agents and coding assistants can investigate your systems with you: "why did checkout get slow after 2 pm?", "show me the errors behind this trace". They get the same read-only tools as Leasyd's AI SRE: services overview, PromQL, log and span search, a whole trace, top values, SQL, synthetic checks and alerts. They can read, never change anything, and only your account's data.</p>

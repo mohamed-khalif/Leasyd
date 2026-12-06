@@ -29,8 +29,8 @@ async function textAt(route: string) {
   return text;
 }
 
-test("a Lambda link with a broken %-escape opens the page", async () => {
-  assert.match(await textAt("/lambda/%E0%A4%A"), /%E0%A4%A/);
+test("an APM link with a broken %-escape opens the page", async () => {
+  assert.match(await textAt("/apm/%E0%A4%A"), /%E0%A4%A/);
 });
 
 for (const [name, state] of [

@@ -16,16 +16,12 @@ async function idle() {
   }
 }
 
-test("AWS Lambda shows the OpenTelemetry layer and the sample stack (CloudWatch retired)", async () => {
-  location.hash = "/start?source=lambda";
+test("retired sources are not offered: AWS Lambda, websites (real users), CloudWatch", async () => {
+  location.hash = "/start";
   const view = await render(<App />);
   await idle();
-  const tab = [...view.container.querySelectorAll("[role=tab]")].find((b) => b.textContent?.includes("AWS Lambda"));
-  assert.equal(tab?.getAttribute("aria-selected"), "true");
-  const code = [...view.container.querySelectorAll("pre.code")].map((p) => p.textContent ?? "").join("\n");
-  assert.match(code, /AWS_LAMBDA_EXEC_WRAPPER=\/opt\/otel-instrument/);
-  assert.match(code, /install\/lambda-sample\.yaml/);
-  assert.doesNotMatch(view.container.textContent ?? "", /cloudwatch/i);
+  const text = view.container.textContent ?? "";
+  assert.doesNotMatch(text, /AWS Lambda|real users|Website|CloudWatch/i);
   await view.unmount();
 });
 
@@ -36,8 +32,8 @@ test("sources are grouped, every source is offered, and the steps tick off as th
   const c = view.container;
   assert.match(c.querySelector(".start-hero")?.textContent ?? "", /any cloud, server or app/);
   assert.deepEqual([...c.querySelectorAll(".start-group h4")].map((h) => h.firstChild?.textContent?.trim()),
-    ["Your apps", "Infrastructure", "Websites", "Cloud integrations"]);
-  assert.equal(c.querySelectorAll("[role=tab]").length, 12);
+    ["Your apps", "Infrastructure", "Cloud integrations"]);
+  assert.equal(c.querySelectorAll("[role=tab]").length, 10);
   // The mock account has data and searchable services: steps 2 and 3 are done; no key yet, so step 1 isn't.
   const done = [...c.querySelectorAll(".start-stepcard")].map((s) => s.classList.contains("done"));
   assert.deepEqual(done, [false, true, true]);

@@ -34,9 +34,7 @@ const Report = splitPage(() => import("./pages/Report").then((m) => m.Report));
 const SharedReport = splitPage(() => import("./pages/Report").then((m) => m.SharedReport));
 const Apm = splitPage(() => import("./pages/Apm").then((m) => m.Apm));
 const ServiceMap = splitPage(() => import("./pages/ServiceMap").then((m) => m.ServiceMap));
-const Lambda = splitPage(() => import("./pages/Lambda").then((m) => m.Lambda));
 const Agents = splitPage(() => import("./pages/Agents").then((m) => m.Agents));
-const Web = splitPage(() => import("./pages/Web").then((m) => m.Web));
 const Gpus = splitPage(() => import("./pages/Gpus").then((m) => m.Gpus));
 const Profiling = splitPage(() => import("./pages/Profiling").then((m) => m.Profiling));
 const Kubernetes = splitPage(() => import("./pages/Kubernetes").then((m) => m.Kubernetes));
@@ -50,8 +48,8 @@ const Sql = splitPage(() => import("./pages/Sql").then((m) => m.Sql));
 const Dashboards = splitPage(() => import("./pages/Dashboards").then((m) => m.Dashboards));
 
 /** The page each path opens, in the same order as App's routes (the last is Home). */
-const ROUTE_PAGES: [string, Page<never>][] = [["/traces", Traces], ["/apm", Apm], ["/report", Report], ["/r/", SharedReport], ["/services", ServiceMap], ["/web", Web], ["/gpus", Gpus], ["/profiling", Profiling],
-  ["/kubernetes", Kubernetes], ["/lambda", Lambda], ["/agents", Agents], ["/synthetics", Synthetics], ["/slos", Slos], ["/alerts", Alerts], ["/investigations", Investigations],
+const ROUTE_PAGES: [string, Page<never>][] = [["/traces", Traces], ["/apm", Apm], ["/report", Report], ["/r/", SharedReport], ["/services", ServiceMap], ["/gpus", Gpus], ["/profiling/gpus", Gpus], ["/profiling", Profiling],
+  ["/kubernetes", Kubernetes], ["/agents", Agents], ["/synthetics", Synthetics], ["/slos", Slos], ["/alerts", Alerts], ["/investigations", Investigations],
   ["/dashboards", Dashboards], ["/query", QueryBuilder], ["/sql", Sql], ["/metrics", Metrics], ["/logs", Logs], ["/ai", Ai],
   ["/start", GetStarted], ["/drop-rules", DropRules], ["/settings", Settings], ["/usage", Settings]];
 export const preloadPage = (hash: string) =>
@@ -59,6 +57,16 @@ export const preloadPage = (hash: string) =>
 
 /** range: the time range; tick: bumped by Refresh; now: the page's one "now" (epoch ms) that its
  *  windows end at, set when the range changes, on Refresh and on opening a page. */
+/** Profiling's two views: CPU profiles (#/profiling) and GPUs (#/profiling/gpus). */
+function ProfilingViews({ active }: { active: "cpu" | "gpus" }) {
+  return (
+    <div className="tabs page-views" role="tablist" aria-label="Profiling">
+      <a href="#/profiling" role="tab" aria-selected={active === "cpu"} className={active === "cpu" ? "on" : undefined}>CPU profiles</a>
+      <a href="#/profiling/gpus" role="tab" aria-selected={active === "gpus"} className={active === "gpus" ? "on" : undefined}>GPUs</a>
+    </div>
+  );
+}
+
 export type Ctx = { range: Range; tick: number; now: number; go: (hash: string) => void };
 
 function useHash(): string {
@@ -164,26 +172,18 @@ export function App() {
   } else if (path.startsWith("/services")) {
     page = <ServiceMap ctx={ctx} />;
     crumb = ["Services", "Service map"];
-  } else if (path.startsWith("/web")) {
-    page = <Web ctx={ctx} />;
-    crumb = ["Web", "Real users"];
+  } else if (path.startsWith("/profiling/gpus") || path.startsWith("/gpus")) {   // #/gpus: the old GPUs page
+    page = <><ProfilingViews active="gpus" /><Gpus key={query ?? ""} ctx={ctx} params={params} /></>;   // ?gpu= or ?tab= opens fresh
+    crumb = ["Profiling", "GPUs"];
   } else if (path.startsWith("/profiling")) {
-    page = <Profiling key={query ?? ""} ctx={ctx} params={params} />;   // a link with ?service= or ?tab= opens fresh
-    crumb = ["Applications", "Profiling"];
-  } else if (path.startsWith("/gpus")) {
-    page = <Gpus key={query ?? ""} ctx={ctx} params={params} />;   // a link with ?gpu= or ?tab= opens fresh
-    crumb = ["Infrastructure", "GPUs"];
+    page = <><ProfilingViews active="cpu" /><Profiling key={query ?? ""} ctx={ctx} params={params} /></>;   // ?service= or ?tab= opens fresh
+    crumb = ["Profiling", "CPU profiles"];
   } else if (path.startsWith("/kubernetes")) {
     page = <Kubernetes key={query ?? ""} ctx={ctx} params={params} />;
     crumb = ["Infrastructure", "Kubernetes"];
   } else if (path.startsWith("/agents")) {
     page = <Agents ctx={ctx} />;
     crumb = ["Applications", "AI agents"];
-  } else if (path.startsWith("/lambda")) {
-    const fn = path.split("/")[2];
-    const name = fn ? decoded(fn) : undefined;
-    page = <Lambda key={fn ?? ""} ctx={ctx} fn={name} />;
-    crumb = ["AWS Lambda", name ?? "Functions"];
   } else if (path.startsWith("/synthetics")) {
     page = <Synthetics ctx={ctx} path={path} />;
     const sub = path.split("/")[2];

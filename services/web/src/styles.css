@@ -307,6 +307,10 @@ tr:hover .link { text-decoration: underline; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .tabs .spacer { flex: 1; }
 .tabs .menu { padding: 4px 0; }
+.page-views { margin: 0 0 12px; border-radius: var(--radius); border: 1px solid var(--border); }
+.page-views a { padding: 9px 14px; color: var(--text-2); font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
+.page-views a:hover { color: var(--text); }
+.page-views a.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 .columns-menu { min-width: 190px; padding: 6px; }
 .columns-menu label { display: flex; gap: 8px; align-items: center; padding: 4px 6px; font-size: 12.5px; cursor: pointer; border-radius: var(--radius-sm); }
 .columns-menu label:hover { background: var(--surface-3); }

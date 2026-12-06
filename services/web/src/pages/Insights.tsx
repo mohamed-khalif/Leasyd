@@ -82,7 +82,7 @@ export function Insights({ ctx }: { ctx: Ctx }) {
       <div className="page-head"><h1>Home</h1><span className="faint">{ctx.range.label}</span></div>
       {empty && (
         <div className="start-banner">
-          <div><b>No data in this time range yet.</b> <span className="muted">Connect a server, an app or AWS Lambda in about five minutes.</span></div>
+          <div><b>No data in this time range yet.</b> <span className="muted">Connect a server, an app or a Kubernetes cluster in about five minutes.</span></div>
           <button className="btn primary" onClick={() => ctx.go("/start")}>Get started</button>
         </div>
       )}
