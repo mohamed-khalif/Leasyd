@@ -18,4 +18,3 @@ services/ai/build/
 services/investigator/build/
 infra/phase4-query.engine.yaml
 build/engine/
-infra/phaseT2-ingest.engine.yaml

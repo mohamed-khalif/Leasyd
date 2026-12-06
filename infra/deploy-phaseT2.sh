@@ -1,30 +1,24 @@
 #!/usr/bin/env bash
-# Builds and uploads the ingest + authorizer code and deploys obs-phaseT2.
+# Builds and uploads the authorizer code, takes the Rust engine's ingest binary, and deploys obs-phaseT2.
 # Extra arguments go to `cloudformation deploy`.
-# ENGINE=rust ENGINE_BIN=<dir>: obs-ingest runs the Rust ingest (<dir>/ingest, built for arm64 from
-# github.com/mohamed-khalif/leasyd-engine), writing to the write-ahead log of obs-wal
-# (infra/deploy-wal.sh) instead of the tenant Firehose streams (infra/ingest-template.py).
-# Deploying again without ENGINE=rust puts the Python ingest back.
+#   ENGINE_BIN=<dir> infra/deploy-phaseT2.sh
+# ENGINE_BIN: the directory holding `ingest`, built for arm64 from github.com/mohamed-khalif/leasyd-engine
+# (`cargo zigbuild --profile lambda --target aarch64-unknown-linux-gnu.2.34 -p leasyd-lambda --bins`).
+# obs-ingest writes to the write-ahead log of obs-wal (infra/deploy-wal.sh), which must exist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${AWS_DEFAULT_REGION:?set AWS_DEFAULT_REGION}"
+: "${ENGINE_BIN:?set ENGINE_BIN to the directory holding the ingest binary}"
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 
-infra/build-ingest.sh
-TEMPLATE=infra/phaseT2-ingest.yaml
-ENGINE_ARGS=()
-if [[ "${ENGINE:-python}" == rust ]]; then
-  : "${ENGINE_BIN:?set ENGINE_BIN to the directory holding the ingest binary}"
-  rm -rf build/engine/ingest && mkdir -p build/engine/ingest
-  cp "${ENGINE_BIN}/ingest" build/engine/ingest/bootstrap && chmod +x build/engine/ingest/bootstrap
-  python3 infra/ingest-template.py infra/phaseT2-ingest.yaml infra/phaseT2-ingest.engine.yaml
-  TEMPLATE=infra/phaseT2-ingest.engine.yaml
-  WAL="$(aws cloudformation describe-stacks --stack-name obs-wal \
-    --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text)"
-  ENGINE_ARGS=("WalBucket=${WAL}")
-fi
+infra/build-ingest.sh   # the authorizer (Python), which shares services/ingest/
+rm -rf build/engine/ingest && mkdir -p build/engine/ingest
+cp "${ENGINE_BIN}/ingest" build/engine/ingest/bootstrap && chmod +x build/engine/ingest/bootstrap
+WAL="$(aws cloudformation describe-stacks --stack-name obs-wal \
+  --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text 2>/dev/null || true)"
+[[ -n "$WAL" && "$WAL" != None ]] || { echo "deploy obs-wal first (infra/deploy-wal.sh)" >&2; exit 1; }
 aws cloudformation package \
-  --template-file "$TEMPLATE" \
+  --template-file infra/phaseT2-ingest.yaml \
   --s3-bucket "obs-artifacts-${ACCOUNT}-${AWS_DEFAULT_REGION}" --s3-prefix phaseT2 \
   --output-template-file infra/phaseT2-ingest.packaged.yaml
 # Customer logins (/v1/app/*): the user pool in obs-state.
@@ -45,4 +39,4 @@ aws cloudformation deploy --stack-name obs-phaseT2 \
   --template-file infra/phaseT2-ingest.packaged.yaml \
   --s3-bucket "obs-artifacts-${ACCOUNT}-${AWS_DEFAULT_REGION}" --s3-prefix phaseT2 \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=T2 \
-  --parameter-overrides "UserPoolArn=${POOL_ARN}" "${DOMAIN_ARGS[@]}" "${ENGINE_ARGS[@]}" "$@"
+  --parameter-overrides "UserPoolArn=${POOL_ARN}" "${DOMAIN_ARGS[@]}" "WalBucket=${WAL}" "$@"

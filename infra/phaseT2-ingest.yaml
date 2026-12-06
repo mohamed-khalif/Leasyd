@@ -3,13 +3,16 @@ Description: >
   Phase T2 authenticated, serverless ingest for the S3-native observability
   platform: a public HTTPS OTLP/HTTP endpoint (API Gateway) where each
   request carries a tenant API key. A Lambda authorizer maps the key to a
-  tenant; the ingest Lambda converts the OTLP request and puts it on that
-  tenant's own Firehose stream (obs-t-<tenant>-<signal>, created by
-  infra/tenant.sh), which batches it into s3://.../_incoming/tenant=<T>/.
+  tenant; the ingest Lambda (the Rust engine's, github.com/mohamed-khalif/leasyd-engine) converts the
+  OTLP request and writes it to the write-ahead log (obs-wal), whose merger batches it into
+  s3://.../_incoming/tenant=<T>/.
   Usage plans rate-limit per key. Nothing runs, or costs, while idle.
   Deploy with infra/deploy-phaseT2.sh.
 
 Parameters:
+  WalBucket:
+    Type: String
+    Description: The write-ahead log bucket (obs-wal's WalBucket output).
   StageName:
     Type: String
     Default: ingest
@@ -29,9 +32,8 @@ Parameters:
     Default: gzip
     AllowedValues: [none, gzip]
     Description: >
-      gzip: ingest compresses each record before Firehose, which bills the bytes
-      it receives (~5x less). Set it only after every tenant stream passes
-      records through (infra/migrate-stream-compression.py); readers accept both.
+      gzip: ingest compresses each record it writes to the write-ahead log (~5x less to store and
+      merge); readers accept both.
   HotStream:
     Type: String
     Default: ""
@@ -139,16 +141,6 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/authorizers/${Authorizer}"
 
-  # A customer's Firehose (CloudWatch metric streams) sent the key as X-Amz-Firehose-Access-Key. Unused since
-  # the CloudWatch endpoints were retired (2026-12-06); kept for when they come back.
-  FirehoseAuthorizerPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref AuthorizerFunction
-      Action: lambda:InvokeFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/authorizers/${FirehoseAuthorizer}"
-
   # ---------- Ingest ----------
 
   IngestRole:
@@ -169,9 +161,9 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Effect: Allow
-                Action: [firehose:PutRecord, firehose:PutRecordBatch]
-                Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
+              - Effect: Allow   # the write-ahead log
+                Action: s3express:CreateSession
+                Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/${WalBucket}"
               - Effect: Allow
                 Action: [kinesis:PutRecords, kinesis:PutRecord]
                 Resource: !Sub "arn:aws:kinesis:${AWS::Region}:${AWS::AccountId}:stream/obs-hot"
@@ -195,17 +187,17 @@ Resources:
     Properties:
       FunctionName: obs-ingest
       ReservedConcurrentExecutions: !If [ReserveIngest, !Ref IngestReservedConcurrency, !Ref "AWS::NoValue"]
-      Description: OTLP/HTTP -> the tenant's Firehose stream
-      Runtime: python3.12
+      Description: OTLP/HTTP -> the write-ahead log (Rust engine)
+      Runtime: provided.al2023
       Architectures: [arm64]
-      Handler: ingest.handler
-      Code: ../services/ingest/build
+      Handler: bootstrap
+      Code: ../build/engine/ingest
       Role: !GetAtt IngestRole.Arn
       MemorySize: 1024
       Timeout: 28   # just under API Gateway's 29 s integration limit
       Environment:
         Variables:
-          STREAM_PREFIX: obs-t-
+          WAL_BUCKET: !Ref WalBucket
           RECORD_COMPRESSION: !Ref RecordCompression
           HOT_STREAM: !Ref HotStream
           HOT_ACCOUNTS: !Ref HotAccounts
@@ -239,35 +231,6 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/v1/rum"
 
-  # Assumed by each tenant's Firehose streams to write into _incoming/.
-  FirehoseRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: obs-firehose
-      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/obs-boundary"
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { Service: firehose.amazonaws.com }
-            Action: sts:AssumeRole
-            Condition:
-              StringEquals: { "sts:ExternalId": !Ref AWS::AccountId }
-      Policies:
-        - PolicyName: deliver-incoming
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: [s3:GetBucketLocation, s3:ListBucket, s3:ListBucketMultipartUploads]
-                Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}"
-              - Effect: Allow
-                Action: [s3:PutObject, s3:AbortMultipartUpload, s3:GetObject]
-                Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}/_incoming/*"
-      Tags:
-        - { Key: project, Value: obs }
-        - { Key: phase, Value: "T2" }
-
   # ---------- API ----------
 
   Api:
@@ -294,16 +257,6 @@ Resources:
       # How long API Gateway reuses an allow/deny per key: a revoked key can
       # keep working up to this long (disabling it in API Gateway usually
       # takes effect sooner). 60 s costs only a few extra authorizer calls.
-      AuthorizerResultTtlInSeconds: 60
-
-  FirehoseAuthorizer:
-    Type: AWS::ApiGateway::Authorizer
-    Properties:
-      Name: firehose-access-key
-      RestApiId: !Ref Api
-      Type: REQUEST
-      IdentitySource: method.request.header.X-Amz-Firehose-Access-Key
-      AuthorizerUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations"
       AuthorizerResultTtlInSeconds: 60
 
   V1Resource:
@@ -1446,6 +1399,3 @@ Outputs:
     Value: !Ref FreePlan
   ApiId:
     Value: !Ref Api
-  FirehoseRoleArn:
-    Description: Delivery role for tenant streams (used by infra/tenant.sh).
-    Value: !GetAtt FirehoseRole.Arn

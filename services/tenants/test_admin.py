@@ -10,7 +10,7 @@ from moto import mock_aws
 
 os.environ.update(
     TENANTS_TABLE="obs-tenants", INDEX_TABLE="obs-index", USAGE_TABLE="obs-usage", BUCKET="obs-data-test",
-    FIREHOSE_ROLE_ARN="arn:aws:iam::123456789012:role/obs-firehose", AWS_DEFAULT_REGION="us-east-1",
+    AWS_DEFAULT_REGION="us-east-1",
     AWS_ACCESS_KEY_ID="testing", AWS_SECRET_ACCESS_KEY="testing", SETTLE_MINUTES="20",
 )
 os.environ.pop("AWS_SESSION_TOKEN", None)
