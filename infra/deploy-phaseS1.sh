@@ -4,7 +4,7 @@
 #  2. The browser image (services/synthetics/Dockerfile), built in CodeBuild unless an image of the
 #     same source is already in ECR. No Docker needed here.
 #  3. obs-phaseS1: the API, scheduler, runner and browser functions (bundle: synthetics + ingest's
-#     OTLP-to-Firehose code).
+#     OTLP-to-records code).
 # Needs obs-phase0 redeployed first (its boundary allows the checks' KMS key and the image build).
 # Deploy it before obs-phaseT2, whose /v1/app/checks routes invoke obs-synthetics-api.
 # Extra arguments go to `cloudformation deploy` (of obs-phaseS1).
@@ -74,11 +74,10 @@ else
   KEY_ARN="$(aws kms describe-key --key-id alias/obs-checks --query KeyMetadata.Arn --output text 2>/dev/null || true)"
 fi
 [[ "$KEY_ARN" == None ]] && KEY_ARN=""
-# The write-ahead log (obs-wal), once it exists: records go there instead of the tenant's Firehose
-# streams. WAL=off keeps Firehose.
+# Records go to the write-ahead log (obs-wal, infra/deploy-wal.sh), which must exist.
 WAL_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-wal \
   --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text 2>/dev/null || true)"
-[[ "${WAL:-}" == off || "$WAL_BUCKET" == None ]] && WAL_BUCKET=""
+[[ -n "$WAL_BUCKET" && "$WAL_BUCKET" != None ]] || { echo "deploy obs-wal first (infra/deploy-wal.sh)" >&2; exit 1; }
 aws cloudformation deploy --stack-name obs-phaseS1 \
   --template-file infra/phaseS1-synthetics.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=S1 \

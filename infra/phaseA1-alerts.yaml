@@ -11,9 +11,7 @@ Description: >
 Parameters:
   WalBucket:
     Type: String
-    Default: ""
-    Description: The write-ahead log bucket (obs-wal's WalBucket output). Set, records go there instead of the
-      tenant's Firehose streams; empty, Firehose (as before).
+    Description: The write-ahead log bucket (obs-wal's WalBucket output), where records go.
   Monitoring:
     Type: String
     Default: "false"
@@ -84,11 +82,7 @@ Resources:
               - Effect: Allow   # alert emails to the account's own users
                 Action: [ses:SendEmail, ses:SendRawEmail]
                 Resource: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
-              - Sid: History       # alert events as the tenant's own logs
-                Effect: Allow
-                Action: firehose:PutRecordBatch
-                Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
-              - Sid: HistoryWal    # the same, through the write-ahead log (WalBucket)
+              - Sid: HistoryWal    # alert events as the tenant's own logs, through the write-ahead log
                 Effect: Allow
                 Action: s3express:CreateSession
                 Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"

@@ -12,9 +12,7 @@ Description: >
 Parameters:
   WalBucket:
     Type: String
-    Default: ""
-    Description: The write-ahead log bucket (obs-wal's WalBucket output). Set, records go there instead of the
-      tenant's Firehose streams; empty, Firehose (as before).
+    Description: The write-ahead log bucket (obs-wal's WalBucket output), where records go.
   Monitoring:
     Type: String
     Default: "false"
@@ -97,10 +95,7 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:Query
                 Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/obs-tenants/index/by-tenant"
-              - Effect: Allow     # "run now": record the result on the tenant's streams
-                Action: [firehose:PutRecordBatch]
-                Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
-              - Effect: Allow     # the same, through the write-ahead log (WalBucket)
+              - Effect: Allow     # "run now": record the result, through the write-ahead log
                 Action: s3express:CreateSession
                 Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
               - Effect: Allow     # save secrets; decrypt them for "run now" and "test"
@@ -154,10 +149,7 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Effect: Allow
-                Action: [firehose:PutRecordBatch]
-                Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
-              - Effect: Allow     # the same, through the write-ahead log (WalBucket)
+              - Effect: Allow     # record each run, through the write-ahead log
                 Action: s3express:CreateSession
                 Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
               - Effect: Allow

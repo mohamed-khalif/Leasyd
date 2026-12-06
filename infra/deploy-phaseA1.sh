@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Alerts (A1): builds the bundle (alerts + the address checks + ingest's OTLP-to-records code, written to the write-ahead log or Firehose) and
+# Alerts (A1): builds the bundle (alerts + the address checks + ingest's OTLP-to-records code, written to the write-ahead log) and
 # deploys obs-phaseA1. Needs obs-phase0 (its boundary allows the customer email topics), obs-phase4
 # and obs-phaseS1. Deploy it before obs-phaseT2, whose /v1/app/alerts and /v1/app/dashboards routes invoke obs-alerts.
 # Extra arguments go to `cloudformation deploy`.
@@ -18,11 +18,10 @@ EMAIL_FROM="$(aws cloudformation describe-stacks --stack-name obs-phaseE1 \
 # Automatic investigations (obs-phaseI1), when deployed: firing rules hand over to obs-investigator.
 aws cloudformation describe-stacks --stack-name obs-phaseI1 >/dev/null 2>&1 && APP_ARGS+=("InvestigatorFunction=obs-investigator")
 
-# The write-ahead log (obs-wal), once it exists: records go there instead of the tenant's Firehose
-# streams. WAL=off keeps Firehose.
+# Records go to the write-ahead log (obs-wal, infra/deploy-wal.sh), which must exist.
 WAL_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-wal \
   --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text 2>/dev/null || true)"
-[[ "${WAL:-}" == off || "$WAL_BUCKET" == None ]] && WAL_BUCKET=""
+[[ -n "$WAL_BUCKET" && "$WAL_BUCKET" != None ]] || { echo "deploy obs-wal first (infra/deploy-wal.sh)" >&2; exit 1; }
 APP_ARGS+=("WalBucket=${WAL_BUCKET}")
 APP_ARGS+=("Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)")   # Leasyd's own alarm: MONITORING=1
 
