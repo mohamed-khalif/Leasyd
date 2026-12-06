@@ -1,5 +1,10 @@
 # AWS: CloudWatch metrics and logs, and a sample function
 
+> **Retired (2026-12-06):** Leasyd no longer takes CloudWatch metrics or logs: the
+> `/v1/aws/cloudwatch-metrics` and `/v1/aws/cloudwatch-logs` endpoints are off, and the Get started page
+> no longer offers these templates. They are kept here (and the ingest code that reads them) for when
+> they come back. `lambda-sample.yaml` is still in use.
+
 **`cloudwatch-metrics.yaml`** sends your account's CloudWatch metrics (AWS Lambda; optionally two
 more namespaces such as AWS/SQS) to Leasyd every minute: a CloudWatch metric stream, through
 Amazon Data Firehose, to `https://ingest.leasyd.com/v1/aws/cloudwatch-metrics`. Deploy it once per region:

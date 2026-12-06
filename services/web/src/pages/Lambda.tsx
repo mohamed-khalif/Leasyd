@@ -95,8 +95,8 @@ function Functions({ ctx }: { ctx: Ctx }) {
       {!fns.length && !traced.loading && !cw.loading && (
         <p className="faint">
           No Lambda functions in this time range. To add them, follow{" "}
-          <a href="#/start?source=lambda">Get started › AWS Lambda</a>: a CloudWatch metric stream sends every function's
-          invocations, errors and duration, and OpenTelemetry's Lambda layer adds traces.
+          <a href="#/start?source=lambda">Get started › AWS Lambda</a>: OpenTelemetry's Lambda layer sends each invocation,
+          with its logs.
         </p>
       )}
     </div>

@@ -442,7 +442,7 @@ Nothing is reused across invocations. `import duckdb` is at module level, so eve
 | All `/v1/app/*` (query, query/{job}, me, account, ai, checks, windows, slos, alerts, dashboards) | Cognito user pool |
 | `/v1/logs`, `/v1/traces`, `/v1/metrics` | API-key authorizer (ingest scope) |
 | `/v1/query`, `/v1/query/{job}`, `/v1/mcp` | API-key authorizer (read scope) |
-| `/v1/aws/cloudwatch-metrics` | Firehose access-key authorizer |
+| `/v1/aws/cloudwatch-metrics`, `-logs` | Retired 2026-12-06 (routes removed; the Firehose access-key authorizer is kept, unused) |
 | `/v1/rum` | **None**; public browser key and origin allow-list checked in `rum.py` |
 | `/v1/signup` | **None**; throttled 1 rps, per-address and per-day counters |
 | `/v1/stripe/webhook` | **None**; HMAC Stripe signature |

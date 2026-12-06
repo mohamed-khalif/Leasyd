@@ -11,9 +11,9 @@ import { account, query, records, rumSnippet } from "../api";
 import type { Ctx } from "../App";
 import { useAccount } from "../useAccount";
 import { getConfig } from "../config";
-import { IconAgent, IconCheck, IconGlobe, IconGpu, IconK8s, IconKey, IconLambda, IconLogs, IconServer } from "../icons";
+import { IconAgent, IconCheck, IconGlobe, IconGpu, IconK8s, IconKey, IconLambda, IconServer } from "../icons";
 
-type Source = "server" | "kubernetes" | "gpu" | "java" | "nodejs" | "python" | "ruby" | "other" | "agents" | "lambda" | "aws-logs" | "ecs" | "web";
+type Source = "server" | "kubernetes" | "gpu" | "java" | "nodejs" | "python" | "ruby" | "other" | "agents" | "lambda" | "ecs" | "web";
 type Signal = "Traces" | "Logs" | "Metrics" | "Events";
 type Group = "apps" | "infra" | "web" | "cloud";
 interface SourceInfo { id: Source; name: string; desc: string; group: Group; icon: ReactNode; signals: Signal[] }
@@ -31,8 +31,7 @@ const SOURCES: SourceInfo[] = [
   { id: "kubernetes", name: "Kubernetes", desc: "The cluster and every app in it, one command", group: "infra", icon: <IconK8s />, signals: ["Logs", "Metrics", "Traces", "Events"] },
   { id: "gpu", name: "NVIDIA GPUs", desc: "Usage, health and cost", group: "infra", icon: <IconGpu />, signals: ["Metrics"] },
   { id: "web", name: "Website (real users)", desc: "Real visitors' speed and errors", group: "web", icon: <IconGlobe />, signals: ["Events"] },
-  { id: "lambda", name: "AWS Lambda", desc: "Metrics for every function", group: "cloud", icon: <IconLambda />, signals: ["Metrics", "Traces"] },
-  { id: "aws-logs", name: "AWS logs (CloudWatch)", desc: "Logs already in CloudWatch", group: "cloud", icon: <IconLogs />, signals: ["Logs"] },
+  { id: "lambda", name: "AWS Lambda", desc: "Each invocation, with its logs", group: "cloud", icon: <IconLambda />, signals: ["Traces", "Logs"] },
   { id: "ecs", name: "Amazon ECS on EC2", desc: "Every container, no code changes", group: "cloud", icon: <IconServer />, signals: ["Metrics", "Traces"] },
 ];
 const GROUPS: [Group, string, string][] = [
@@ -351,41 +350,20 @@ LeasydRuntimeMetrics.start`}</Code>
     case "lambda":
       return (
         <>
-          <p><b>Metrics for every function</b> (invocations, errors, duration, throttles): stream them from CloudWatch. Run once per region with AWS credentials:</p>
-          <Code>{`curl -fsSL -o leasyd-cloudwatch-metrics.yaml ${site}/install/cloudwatch-metrics.yaml
-aws cloudformation deploy --stack-name leasyd-cloudwatch-metrics \\
-  --template-file leasyd-cloudwatch-metrics.yaml --capabilities CAPABILITY_IAM \\
-  --parameter-overrides LeasydApiKey=${key} LeasydEndpoint=${endpoint}/v1/aws/cloudwatch-metrics`}</Code>
-          <p className="muted">
-            Functions appear under <b>AWS Lambda</b> within a few minutes. AWS bills the stream (about $0.003 per 1,000 metric updates,
-            roughly 8 a minute per function) and Firehose. Add <code className="mono">ExtraNamespace1=AWS/SQS</code> (or another namespace) to send more.
-          </p>
           <p><b>Each invocation, with its logs</b>: add the OpenTelemetry Lambda layer for your runtime to the function, and set (Java: <code className="mono">/opt/otel-handler</code>):</p>
           <Code>{`AWS_LAMBDA_EXEC_WRAPPER=/opt/otel-instrument
 OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_HEADERS=x-api-key=${key}`}</Code>
           <p className="muted">
-            To see the invocation page first, deploy our sample function (invoked 5 times a minute, fails now and then):{" "}
-            <code className="mono">curl -fsSLO {site}/install/lambda-sample.yaml</code>, then the same <code className="mono">aws cloudformation deploy</code>{" "}
-            with <code className="mono">--stack-name leasyd-lambda-sample</code>. Delete the stacks to stop.
+            Functions appear under <b>AWS Lambda</b> with their first traced invocation. To see the invocation page first, deploy our sample
+            function (invoked 5 times a minute, fails now and then) with AWS credentials:
           </p>
-        </>
-      );
-    case "aws-logs":
-      return (
-        <>
-          <p>Send the logs already in <b>CloudWatch Logs</b> (Lambda, ECS, RDS, API Gateway, your own groups). List the log groups, then run once per region with AWS credentials:</p>
-          <Code>{`curl -fsSL -o leasyd-cloudwatch-logs.yaml ${site}/install/cloudwatch-logs.yaml
-aws cloudformation deploy --stack-name leasyd-cloudwatch-logs \\
-  --template-file leasyd-cloudwatch-logs.yaml --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \\
-  --parameter-overrides LeasydApiKey=${key} LeasydEndpoint=${endpoint}/v1/aws/cloudwatch-logs \\
-    LogGroups=/aws/lambda/my-function,/ecs/my-service`}</Code>
-          <p className="muted">
-            New log events appear under <b>Logs</b> about a minute after they're written, each under its service: a Lambda function, an ECS container,
-            an RDS database, or the log group's name. <code className="mono">AllLogGroups=true</code> sends every log group in the region instead;
-            {" "}<code className="mono">FilterPattern=&quot;?ERROR ?WARN&quot;</code> sends only those lines. AWS bills Firehose (about $0.029 per GB). Delete the stack to stop.
-          </p>
+          <Code>{`curl -fsSL -o leasyd-lambda-sample.yaml ${site}/install/lambda-sample.yaml
+aws cloudformation deploy --stack-name leasyd-lambda-sample \\
+  --template-file leasyd-lambda-sample.yaml --capabilities CAPABILITY_IAM \\
+  --parameter-overrides LeasydApiKey=${key} LeasydEndpoint=${endpoint}`}</Code>
+          <p className="muted">Delete the stack to stop.</p>
         </>
       );
     case "ecs":

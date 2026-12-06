@@ -5,8 +5,6 @@ import type { Dashboard } from "./api";
 const S = 'service_name=~"$service_name"';
 const H = '"host.name"=~"$host_name"';
 const K = '"k8s.cluster.name"=~"$cluster"';
-// Lambda's per-function series (CloudWatch also sends each function by alias/version, and account totals)
-const F = `${S}, FunctionName!="", Resource="", ExecutedVersion=""`;
 const svc = [{ name: "service_name", label: "Service Name" }];
 const text = (id: string, title: string, body: string, w = 3, h = 2) => ({ id, type: "text" as const, title, text: body, w, h });
 
@@ -190,33 +188,6 @@ export const BUILTIN: Dashboard[] = [
                   { promql: `sum(avg_over_time({"ruby.heap.free_slots", ${S}}[$__interval]))`, legend: "free" }] },
       { id: "threads", type: "timeseries", title: "Threads", description: "process.thread.count by service", w: 6, h: 2,
         queries: [{ promql: `sum by (service_name) (avg_over_time({"process.thread.count", ${S}, telemetry_sdk_language="ruby"}[$__interval]))`, legend: "{{service_name}}" }] },
-    ],
-  },
-  {
-    id: "builtin-lambda", builtin: true, version: 1, name: "Leasyd - AWS Lambda",
-    description: "Lambda functions from CloudWatch: invocations, errors, duration, throttles and concurrency, from a CloudWatch metric stream (examples/aws/cloudwatch-metrics.yaml). Each function is a service.",
-    variables: [{ name: "service_name", label: "Function" }],
-    panels: [
-      { id: "invnow", type: "stat", title: "Invocations", description: "All functions in the filter, over the range", w: 3, h: 1, decimals: 0,
-        queries: [{ promql: `sum(sum_over_time({"aws.lambda.invocations_sum", ${F}}[$__range]))` }] },
-      { id: "errnow", type: "stat", title: "Errors", description: "Share of invocations that failed, over the range", w: 3, h: 1, unit: "%",
-        queries: [{ promql: `100 * sum(sum_over_time({"aws.lambda.errors_sum", ${F}}[$__range])) / sum(sum_over_time({"aws.lambda.invocations_sum", ${F}}[$__range]))` }] },
-      { id: "durnow", type: "stat", title: "Duration (average)", description: "Average time an invocation ran, over the range", w: 3, h: 1, unit: "ms",
-        queries: [{ promql: `sum(sum_over_time({"aws.lambda.duration_sum", ${F}}[$__range])) / sum(sum_over_time({"aws.lambda.duration_count", ${F}}[$__range]))` }] },
-      { id: "thrnow", type: "stat", title: "Throttles", description: "Invocations refused for lack of concurrency, over the range", w: 3, h: 1, decimals: 0,
-        queries: [{ promql: `sum(sum_over_time({"aws.lambda.throttles_sum", ${F}}[$__range]))` }] },
-      { id: "inv", type: "bars", title: "Invocations", description: "aws.lambda.invocations per interval, by function", w: 6, h: 2,
-        queries: [{ promql: `sum by (service_name) (sum_over_time({"aws.lambda.invocations_sum", ${F}}[$__interval]))`, legend: "{{service_name}}" }] },
-      { id: "err", type: "bars", title: "Errors", description: "aws.lambda.errors per interval, by function", w: 6, h: 2,
-        queries: [{ promql: `sum by (service_name) (sum_over_time({"aws.lambda.errors_sum", ${F}}[$__interval]))`, legend: "{{service_name}}" }] },
-      { id: "dur", type: "timeseries", title: "Duration (average)", description: "aws.lambda.duration: average time an invocation ran, by function", w: 6, h: 2, unit: "ms",
-        queries: [{ promql: `sum by (service_name) (sum_over_time({"aws.lambda.duration_sum", ${F}}[$__interval])) / sum by (service_name) (sum_over_time({"aws.lambda.duration_count", ${F}}[$__interval]))`, legend: "{{service_name}}" }] },
-      { id: "slowest", type: "timeseries", title: "Slowest functions", description: "The 5 functions with the highest average duration", w: 6, h: 2, unit: "ms",
-        queries: [{ promql: `topk(5, sum by (service_name) (sum_over_time({"aws.lambda.duration_sum", ${F}}[$__interval])) / sum by (service_name) (sum_over_time({"aws.lambda.duration_count", ${F}}[$__interval])))`, legend: "{{service_name}}" }] },
-      { id: "conc", type: "timeseries", title: "Concurrent executions", description: "aws.lambda.concurrent_executions: instances running at once (average in the minute), by function", w: 6, h: 2,
-        queries: [{ promql: `sum by (service_name) (sum_over_time({"aws.lambda.concurrent_executions_sum", ${F}}[$__interval])) / sum by (service_name) (sum_over_time({"aws.lambda.concurrent_executions_count", ${F}}[$__interval]))`, legend: "{{service_name}}" }] },
-      { id: "thr", type: "bars", title: "Throttles", description: "aws.lambda.throttles per interval, by function", w: 6, h: 2,
-        queries: [{ promql: `sum by (service_name) (sum_over_time({"aws.lambda.throttles_sum", ${F}}[$__interval]))`, legend: "{{service_name}}" }] },
     ],
   },
   {

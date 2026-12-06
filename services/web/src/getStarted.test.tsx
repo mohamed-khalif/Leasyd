@@ -1,4 +1,4 @@
-// Get started: each source shows its own setup; AWS logs points at the CloudWatch Logs stack.
+// Get started: each source shows its own setup.
 import "./test/dom";
 import { test, before } from "node:test";
 import { act } from "react";
@@ -16,17 +16,16 @@ async function idle() {
   }
 }
 
-test("AWS logs shows the CloudWatch Logs stack, with the ingest endpoint for logs", async () => {
-  location.hash = "/start?source=aws-logs";
+test("AWS Lambda shows the OpenTelemetry layer and the sample stack (CloudWatch retired)", async () => {
+  location.hash = "/start?source=lambda";
   const view = await render(<App />);
   await idle();
-  const tab = [...view.container.querySelectorAll("[role=tab]")].find((b) => b.textContent?.includes("AWS logs (CloudWatch)"));
+  const tab = [...view.container.querySelectorAll("[role=tab]")].find((b) => b.textContent?.includes("AWS Lambda"));
   assert.equal(tab?.getAttribute("aria-selected"), "true");
   const code = [...view.container.querySelectorAll("pre.code")].map((p) => p.textContent ?? "").join("\n");
-  assert.match(code, /install\/cloudwatch-logs\.yaml/);
-  assert.match(code, /CAPABILITY_AUTO_EXPAND/);
-  assert.match(code, /LeasydEndpoint=\S+\/v1\/aws\/cloudwatch-logs/);
-  assert.match(code, /LogGroups=/);
+  assert.match(code, /AWS_LAMBDA_EXEC_WRAPPER=\/opt\/otel-instrument/);
+  assert.match(code, /install\/lambda-sample\.yaml/);
+  assert.doesNotMatch(view.container.textContent ?? "", /cloudwatch/i);
   await view.unmount();
 });
 
@@ -38,7 +37,7 @@ test("sources are grouped, every source is offered, and the steps tick off as th
   assert.match(c.querySelector(".start-hero")?.textContent ?? "", /any cloud, server or app/);
   assert.deepEqual([...c.querySelectorAll(".start-group h4")].map((h) => h.firstChild?.textContent?.trim()),
     ["Your apps", "Infrastructure", "Websites", "Cloud integrations"]);
-  assert.equal(c.querySelectorAll("[role=tab]").length, 13);
+  assert.equal(c.querySelectorAll("[role=tab]").length, 12);
   // The mock account has data and searchable services: steps 2 and 3 are done; no key yet, so step 1 isn't.
   const done = [...c.querySelectorAll(".start-stepcard")].map((s) => s.classList.contains("done"));
   assert.deepEqual(done, [false, true, true]);
