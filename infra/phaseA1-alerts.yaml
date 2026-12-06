@@ -9,6 +9,11 @@ Description: >
   Deploy with infra/deploy-phaseA1.sh.
 
 Parameters:
+  WalBucket:
+    Type: String
+    Default: ""
+    Description: The write-ahead log bucket (obs-wal's WalBucket output). Set, records go there instead of the
+      tenant's Firehose streams; empty, Firehose (as before).
   Monitoring:
     Type: String
     Default: "false"
@@ -83,6 +88,10 @@ Resources:
                 Effect: Allow
                 Action: firehose:PutRecordBatch
                 Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
+              - Sid: HistoryWal    # the same, through the write-ahead log (WalBucket)
+                Effect: Allow
+                Action: s3express:CreateSession
+                Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
               - Sid: SloQueries
                 Effect: Allow
                 Action: lambda:InvokeFunction
@@ -120,6 +129,7 @@ Resources:
           EMAIL_FROM: !Ref EmailFrom
           RECORD_COMPRESSION: gzip
           STREAM_PREFIX: obs-t-
+          WAL_BUCKET: !Ref WalBucket
       Tags: [{ Key: project, Value: obs }, { Key: phase, Value: A1 }]
 
   # A missed "run recorded" is caught by the next run; don't retry (it could notify twice).

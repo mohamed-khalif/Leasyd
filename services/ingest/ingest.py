@@ -78,6 +78,11 @@ TRUNCATED_BODY_BYTES = 256 * 1024
 _ID_KEYS = {"traceId", "spanId", "parentSpanId"}
 
 firehose = boto3.client("firehose")
+# The write-ahead log (infra/wal.yaml, docs: github.com/mohamed-khalif/leasyd-engine docs/INGEST.md): when
+# set, put_records writes each call's records as one object there, as the Rust ingest does, and
+# obs-wal-merger joins them into the same _incoming/ files Firehose wrote. Alerts and synthetics use this.
+WAL_BUCKET = os.environ.get("WAL_BUCKET", "")
+_s3 = None
 
 # Hot store (docs/hot-store.md): each batch also goes to this Kinesis stream for the accounts listed
 # (comma-separated, * = all), where the always-on server reads it within seconds. Best effort: S3 (via
@@ -564,7 +569,36 @@ def _fit(signal, item, room):
 
 # ------------------------------------------------------------------ Firehose
 
+def wal_key(tenant, signal, now=None):
+    """wal/<tenant>/<signal>/<epoch ms, 13 digits>-<16 hex>: the Rust ingest's names."""
+    ms = int((time.time() if now is None else now) * 1000)
+    return f"wal/{tenant}/{signal}/{ms:013d}-{os.urandom(8).hex()}"
+
+
 def put_records(stream, records):
+    """The records of one tenant and signal (stream: STREAM_PREFIX + tenant + "-" + signal): one
+    write-ahead log object when WAL_BUCKET is set, else on the tenant's Firehose stream."""
+    if WAL_BUCKET:
+        return _put_wal(stream, records)
+    return _put_firehose(stream, records)
+
+
+def _put_wal(stream, records):
+    global _s3
+    if not records:
+        return
+    tenant, signal = stream.removeprefix(STREAM_PREFIX).rsplit("-", 1)
+    if _s3 is None:
+        _s3 = boto3.client("s3")
+    try:
+        _s3.put_object(Bucket=WAL_BUCKET, Key=wal_key(tenant, signal), Body=b"".join(records))
+    except Exception as e:   # noqa: BLE001  as Firehose being unavailable: the caller may retry
+        print(json.dumps({"wal_put_failed": type(e).__name__, "tenant": tenant, "signal": signal,
+                          "error": str(e)[:200]}))
+        raise HttpError(503, "ingest temporarily unavailable; retry") from e
+
+
+def _put_firehose(stream, records):
     """PutRecordBatch in chunks, retrying records Firehose reports as failed."""
     for chunk in _chunks(records):
         pending = chunk

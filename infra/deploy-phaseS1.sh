@@ -57,7 +57,7 @@ pip install -q --target services/synthetics/build --only-binary=:all: --implemen
   --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 \
   -r services/ingest/requirements.txt -r services/synthetics/requirements.txt
 cp services/synthetics/synthetics.py services/synthetics/safety.py services/synthetics/reliability.py \
-  services/ingest/ingest.py services/ingest/cloudwatch.py services/ingest/cloudwatch_logs.py services/ingest/droprules.py services/ingest/rum.py services/synthetics/build/
+  services/ingest/ingest.py services/ingest/cloudwatch.py services/ingest/cloudwatch_logs.py services/ingest/droprules.py services/ingest/rum.py services/ingest/profiles.py services/synthetics/build/
 python3 infra/check-bundle.py services/synthetics/build
 aws cloudformation package \
   --template-file infra/phaseS1-synthetics.yaml \
@@ -74,8 +74,13 @@ else
   KEY_ARN="$(aws kms describe-key --key-id alias/obs-checks --query KeyMetadata.Arn --output text 2>/dev/null || true)"
 fi
 [[ "$KEY_ARN" == None ]] && KEY_ARN=""
+# The write-ahead log (obs-wal), once it exists: records go there instead of the tenant's Firehose
+# streams. WAL=off keeps Firehose.
+WAL_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-wal \
+  --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text 2>/dev/null || true)"
+[[ "${WAL:-}" == off || "$WAL_BUCKET" == None ]] && WAL_BUCKET=""
 aws cloudformation deploy --stack-name obs-phaseS1 \
   --template-file infra/phaseS1-synthetics.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=S1 \
   --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" \
-  "SecretsKeyArn=${KEY_ARN}" "$@"
+  "SecretsKeyArn=${KEY_ARN}" "WalBucket=${WAL_BUCKET}" "$@"

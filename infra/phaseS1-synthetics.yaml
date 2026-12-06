@@ -10,6 +10,11 @@ Description: >
   Deploy with infra/deploy-phaseS1.sh, before obs-phaseT2 (whose routes invoke the API function).
 
 Parameters:
+  WalBucket:
+    Type: String
+    Default: ""
+    Description: The write-ahead log bucket (obs-wal's WalBucket output). Set, records go there instead of the
+      tenant's Firehose streams; empty, Firehose (as before).
   Monitoring:
     Type: String
     Default: "false"
@@ -95,6 +100,9 @@ Resources:
               - Effect: Allow     # "run now": record the result on the tenant's streams
                 Action: [firehose:PutRecordBatch]
                 Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
+              - Effect: Allow     # the same, through the write-ahead log (WalBucket)
+                Action: s3express:CreateSession
+                Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
               - Effect: Allow     # save secrets; decrypt them for "run now" and "test"
                 Action: [kms:Encrypt, kms:Decrypt]
                 Resource: !If [NewSecretsKey, !GetAtt SecretsKey.Arn, !Ref SecretsKeyArn]
@@ -149,6 +157,9 @@ Resources:
               - Effect: Allow
                 Action: [firehose:PutRecordBatch]
                 Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
+              - Effect: Allow     # the same, through the write-ahead log (WalBucket)
+                Action: s3express:CreateSession
+                Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
               - Effect: Allow
                 Action: kms:Decrypt
                 Resource: !If [NewSecretsKey, !GetAtt SecretsKey.Arn, !Ref SecretsKeyArn]
@@ -217,6 +228,7 @@ Resources:
           TENANTS_TABLE: obs-tenants
           RECORD_COMPRESSION: gzip
           STREAM_PREFIX: obs-t-
+          WAL_BUCKET: !Ref WalBucket
           KMS_KEY: alias/obs-checks
           BROWSER_FUNCTION: !Ref BrowserFunction
           ALERTS_FUNCTION: obs-alerts
@@ -257,6 +269,7 @@ Resources:
         Variables:
           RECORD_COMPRESSION: gzip
           STREAM_PREFIX: obs-t-
+          WAL_BUCKET: !Ref WalBucket
           KMS_KEY: alias/obs-checks
           BROWSER_FUNCTION: !Ref BrowserFunction
           ALERTS_FUNCTION: obs-alerts

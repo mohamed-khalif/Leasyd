@@ -764,3 +764,37 @@ def test_a_failing_hot_stream_never_fails_ingest(fh, monkeypatch, capsys):
     monkeypatch.setattr(ingest, "HOT_ACCOUNTS", {"*"})
     assert ingest.handler(event(logs_pb().SerializeToString()), None)["statusCode"] == 200
     assert len(fh.puts) == 1 and "hot_put_failed" in capsys.readouterr().out
+
+
+class _FakeS3:
+    def __init__(self, fail=False):
+        self.puts, self.fail = [], fail
+
+    def put_object(self, **kw):
+        if self.fail:
+            raise RuntimeError("SlowDown")
+        self.puts.append(kw)
+
+
+def test_write_ahead_log_instead_of_firehose(monkeypatch):
+    """With WAL_BUCKET (alerts, synthetics): one object per call, named as the Rust ingest names them,
+    holding the records back to back (what Firehose would have written); Firehose isn't used."""
+    import re
+    s3 = _FakeS3()
+    monkeypatch.setattr(ingest, "WAL_BUCKET", "obs-wal-test--use1-az4--x-s3")
+    monkeypatch.setattr(ingest, "_s3", s3)
+    monkeypatch.setattr(ingest, "firehose", None)
+    ingest.put_records("obs-t-my-team-2-logs", [b"a\n", b"bc\n"])
+    ingest.put_records("obs-t-my-team-2-logs", [])
+    assert len(s3.puts) == 1
+    put = s3.puts[0]
+    assert put["Bucket"] == "obs-wal-test--use1-az4--x-s3" and put["Body"] == b"a\nbc\n"
+    assert re.fullmatch(r"wal/my-team-2/logs/\d{13}-[0-9a-f]{16}", put["Key"]), put["Key"]
+
+
+def test_write_ahead_log_failure_is_503(monkeypatch):
+    monkeypatch.setattr(ingest, "WAL_BUCKET", "obs-wal-test--use1-az4--x-s3")
+    monkeypatch.setattr(ingest, "_s3", _FakeS3(fail=True))
+    with pytest.raises(ingest.HttpError) as e:
+        ingest.put_records("obs-t-acme-traces", [b"x"])
+    assert e.value.status == 503
