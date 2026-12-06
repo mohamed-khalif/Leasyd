@@ -180,7 +180,7 @@ gzipped, no cookies, query strings stripped): page views and load timing, Core W
 CLS, FCP, TTFB), JavaScript errors, failed or slow fetch/XHR calls; calls to the page's own origin and
 `data-trace-origins` carry `traceparent`, so they link to backend traces. Public **browser keys**
 (scope `browser`, `pub_...`, 1-10 allowed origins; Settings and Get started create them; no API Gateway
-key) send to `POST /v1/rum` (public route, throttled 500/s; services/ingest/rum.py checks key and
+key) send to `POST /v1/rum` (public route, throttled 500/s; the ingest (leasyd-engine `crates/ingest/src/rum.rs`) checks key and
 Origin, CORS) which stores events as the tenant's logs (service = the site, telemetry.sdk.name =
 leasyd-rum, rum.type page_view | web_vital | js_error | api_call), so drop rules, metering, caps,
 search, PromQL, alerts and the AI SRE apply. App: **Explore › Web** (visits, vitals p75 with % good,

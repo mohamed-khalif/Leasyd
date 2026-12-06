@@ -80,18 +80,12 @@ if [[ -z "$DELETE_DATA" ]]; then
   cat >&2 <<EOF
 
 Leasyd is down. Kept: obs-state (data, tenants, keys, logins)$(exists obs-dns && echo " and obs-dns (domain)").
-Tenants' Firehose streams are kept too (they cost nothing idle). infra/up.sh brings everything back.
+infra/up.sh brings everything back.
 EOF
   exit 0
 fi
 
 # ---- everything that holds data (all retained by their stacks, so deleted here by name)
-step "deleting tenants' ingest streams"
-for s in $(names aws firehose list-delivery-streams --limit 10000 \
-             --query "DeliveryStreamNames[?starts_with(@, 'obs-t-')]"); do
-  aws firehose delete-delivery-stream --delivery-stream-name "$s" && echo "  $s"
-done
-
 step "deleting tenants' API keys"
 for k in $(names aws apigateway get-api-keys --no-include-values --query "items[?tags.project=='obs'].id"); do
   aws apigateway delete-api-key --api-key "$k"

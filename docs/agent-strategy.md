@@ -60,7 +60,7 @@ Columns:
 | Capability | What it does | Data it reads | Can act | Trust today |
 |---|---|---|---|---|
 | **Dashboards** (`services/alerts/dashboards.py`) | Saved PromQL panels with variables | — | Through the API | High. The **only** resource with versions (409 on a stale write) and `updated_by` (`dashboards.py:146-159`). |
-| **Drop rules** (`services/ingest/droprules.py`; `services/tenants/account.py:328-385`) | Discard matching data as it arrives (or keep a percentage); applied within 30 s (`services/ingest/ingest.py:55`) | — | Through the API, **owners only** | High mechanically. **Dropped data is gone for good** (`droprules.py:2`). The only preview is in the browser; there is no server preview. |
+| **Drop rules** (leasyd-engine `crates/ingest/src/droprules.rs`; `services/tenants/account.py:328-385`) | Discard matching data as it arrives (or keep a percentage); applied within 30 s (`services/ingest/ingest.py:55`) | — | Through the API, **owners only** | High mechanically. **Dropped data is gone for good** (`droprules.rs`). The only preview is in the browser; there is no server preview. |
 | **Usage, meters, billing** (`account.py:388-400`; `services/tenants/billing.py`) | Records received and dropped per signal per day (31 days); Stripe meters reported daily | Meter items | No | Counts are exact. **Cost is computed in the browser** from `services/web/src/pricing.ts`. A failed signal currently counts as $0 (§1.4). |
 | **Kubernetes and GPU views** (`services/web/src/infra/`) | Problems, recommendations and cost from OTel collector data | SQL in `infra/queries.ts`, contract-tested against the engine (`services/compaction/test_infra_queries.py`) | No | The SQL is reusable as-is. The logic (problems, cost, recommendations: `infra/analysis.ts`, `Kubernetes.tsx:83-151`) is browser-only. Some panels show "all fine" when one of their queries fails (§1.4). |
 
@@ -146,7 +146,7 @@ Roles: owner, member, viewer (`services/tenants/admin.py:543`).
 
 10. **Nothing runs proactively.** The AI runs only when asked; there is no schedule or event trigger for it (`infra/phaseAI-sre.yaml:52-57, 108-114`).
 11. **No defence against prompt injection beyond one sentence in the prompt** (`sre.py:122-123`).
-    - Log bodies, span attributes, RUM error messages from customers' end users (a public route, `services/ingest/rum.py`), and check failure text all reach the model as plain JSON.
+    - Log bodies, span attributes, RUM error messages from customers' end users (a public route, leasyd-engine `crates/ingest/src/rum.rs`), and check failure text all reach the model as plain JSON.
     - There is no redaction of secrets or personal data in the AI path. Only synthetics masks at record time.
     - A crafted `#/ai?ask=…&page=…` link starts a question as the signed-in user (`Ai.tsx:24-34`). That costs one turn but does nothing else, because the AI only reads.
 12. **Cost controls are counts, not money.**
@@ -251,7 +251,7 @@ These are bugs today, independent of any agent. A separate fix is recommended (b
   - meters;
   - query history (new);
   - the drop-rule API, which is owner-only. A scoped agent permission is needed (the planned scope labels).
-- **Worst case:** **dropped data is gone for good** (`droprules.py:2`). The agent should prefer sampling (`keep_percent`) over dropping and never act without approval.
+- **Worst case:** **dropped data is gone for good** (`droprules.rs`). The agent should prefer sampling (`keep_percent`) over dropping and never act without approval.
 - **Business tension:** Leasyd bills on ingest and storage, so this outcome lowers revenue per customer (see Phase 5 in the summary).
 
 #### O3. Alerts mean something: less noise, no blind spots

@@ -6,11 +6,11 @@
 #
 # Two throwaway tenants, A and A-2 (A's id is a prefix of A-2's, the risky
 # case for a prefix delete). Checks:
-#   - create: streams, a working key, status
+#   - create: a working key, status
 #   - rotate: the new key works; the old one keeps working during its grace
 #     period, then is refused
 #   - usage: after compaction, records per signal exactly as sent, bytes > 0
-#   - delete: keys refused, streams gone, every object and index entry of A
+#   - delete: keys refused, every object and index entry of A
 #     purged, lookups find nothing, A-2 untouched, usage records kept, and
 #     (full run) the tenant reaches "deleted" after a clean second pass
 set -uo pipefail
@@ -64,13 +64,6 @@ wait_refused() {  # prints seconds until 5 refusals in a row, or fails after 3 m
   done
   return 1
 }
-streams() {  # how many of the tenant's 3 streams exist
-  local n=0 sig
-  for sig in logs traces metrics; do
-    aws firehose describe-delivery-stream --delivery-stream-name "obs-t-$1-${sig}" >/dev/null 2>&1 && n=$((n + 1))
-  done
-  echo $n
-}
 objects() { aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$1" --query 'length(not_null(Contents, `[]`))' --output text; }
 index_items() {  # items whose key starts "<tenant>#" or "_lease#<tenant>#"
   aws dynamodb scan --table-name obs-index --select COUNT \
@@ -84,8 +77,6 @@ KEY1="$("$HERE/tenant.sh" create "$A" 2>/dev/null)" && KEYB="$("$HERE/tenant.sh"
 admin "{\"action\":\"status\",\"tenant\":\"${A}\"}"
 [[ "$(py "d['status'], d['plan'], [k['status'] for k in d['keys']]")" == "('active', 'standard', ['active'])" ]] \
   && pass "created ${A}: active, standard plan, one key" || fail "status after create: $RESULT"
-n=$(streams "$A")
-[[ "$n" == 3 ]] && pass "3 ingest streams for ${A}" || fail "${n} streams for ${A}"
 wait_active "$KEY1" && wait_active "$KEYB" && pass "keys active" || { fail "key not active"; exit 1; }
 
 # ---- 2. Rotate with a 3-minute grace ----
@@ -116,7 +107,7 @@ for sig in logs traces metrics; do
   [[ "$(post "$KEY2" "$sig" "$body")" == 200 ]] || fail "send ${sig} to ${A}"
   [[ "$(post "$KEYB" "$sig" "$body")" == 200 ]] || fail "send ${sig} to ${B}"
 done
-info "sent ${NL} logs, ${NS} spans, ${NM} metric points to each tenant; waiting for Firehose (~60 s)"
+info "sent ${NL} logs, ${NS} spans, ${NM} metric points to each tenant; waiting for the write-ahead log merger (~60 s)"
 sleep 75
 for sig in logs traces metrics; do
   for hour_prefix in $(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "_incoming/tenant=${A}/${sig}/" \
@@ -149,19 +140,17 @@ info "waiting for the first purge pass"
 for _ in $(seq 60); do
   admin "{\"action\":\"status\",\"tenant\":\"${A}\"}"; [[ "$(py "d.get('passes', 0)")" -ge 1 ]] && break; sleep 5
 done
-n=$(streams "$A")
-[[ "$n" == 0 ]] && pass "${A}'s streams deleted" || fail "${n} streams left for ${A}"
 left="$(objects "_incoming/tenant=${A}/") $(objects "data/tenant=${A}/") $(index_items "$A")"
 [[ "$left" == "0 0 0" ]] && pass "first pass purged every raw file, Parquet file and index entry of ${A}" \
   || fail "left after first pass (raw, parquet, index): ${left}"
 Q="\"start\":\"$(date -u -d '-2 hour' +%FT%TZ)\",\"end\":\"$(date -u -d '+1 hour' +%FT%TZ)\""
 invoke obs-index-lookup "{\"tenant\":\"${A}\",\"signal\":\"logs\",${Q}}"
 [[ "$(py "len(d['files'])")" == 0 ]] && pass "lookups find nothing for ${A}" || fail "lookup still finds files for ${A}"
-b_left="$(objects "_incoming/tenant=${B}/") $(index_items "$B") $(streams "$B")"
-read -r b_raw b_idx b_streams <<<"$b_left"
-(( b_raw >= 3 && b_idx >= 3 && b_streams == 3 )) \
-  && pass "${B} untouched: ${b_raw} raw files, ${b_idx} index entries, 3 streams" \
-  || fail "${B} affected (raw files, index entries, streams): ${b_left}"
+b_left="$(objects "_incoming/tenant=${B}/") $(index_items "$B")"
+read -r b_raw b_idx <<<"$b_left"
+(( b_raw >= 3 && b_idx >= 3 )) \
+  && pass "${B} untouched: ${b_raw} raw files, ${b_idx} index entries" \
+  || fail "${B} affected (raw files, index entries): ${b_left}"
 [[ "$(post "$KEYB" logs "$EMPTY")" == 200 ]] && pass "${B}'s key still works" || fail "${B}'s key refused"
 admin "{\"action\":\"usage\",\"tenant\":\"${A}\"}"
 [[ "$(py "d['totals'].get('logs', {}).get('records', 0)")" == "$NL" ]] && pass "usage records kept after deletion" \

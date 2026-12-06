@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Phase T2 tests: authenticated, serverless ingest, end to end through the
 # public endpoint (API Gateway -> authorizer -> ingest Lambda -> tenant's
-# Firehose stream -> S3).
+# write-ahead log -> merger -> S3).
 #
 #   infra/phaseT2-test.sh
 #
 # Creates throwaway tenants (keys revoked at the end) and checks:
-#   - each tenant gets its own Firehose streams
+#   - tenants are created (data goes to the write-ahead log: no per-tenant streams)
 #   - no key / unknown key -> rejected
 #   - a valid key -> 200; the data lands under that tenant only, even when
 #     the client claims another tenant (header or obs.tenant attribute)
@@ -40,13 +40,7 @@ info "endpoint ${ENDPOINT}"
 KEY_A="$("$HERE/tenant.sh" create "$A" 2>/dev/null)" && KEY_B="$("$HERE/tenant.sh" create "$B" 2>/dev/null)" \
   && KEY_TINY="$("$HERE/tenant.sh" create "$TINY" test-tiny 2>/dev/null)" \
   || { fail "could not create test tenants"; exit 1; }
-active=0
-for t in "$A" "$B" "$TINY"; do for s in logs traces metrics; do
-  [[ "$(aws firehose describe-delivery-stream --delivery-stream-name "obs-t-${t}-${s}" \
-    --query DeliveryStreamDescription.DeliveryStreamStatus --output text 2>/dev/null)" == ACTIVE ]] && active=$((active + 1))
-done; done
-(( active == 9 )) && pass "created 3 tenants, each with its own logs/traces/metrics Firehose stream (9 ACTIVE)" \
-  || fail "only ${active} of 9 tenant streams ACTIVE"
+pass "created 3 tenants"
 body() {  # body <spoofed obs.tenant> <message>
   printf '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"t2-test"}},{"key":"obs.tenant","value":{"stringValue":"%s"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"%s000000000","body":{"stringValue":"%s"}}]}]}]}' "$1" "$(date +%s)" "$2"
 }
@@ -74,7 +68,7 @@ read -r code _ <<<"$(post "obs_not-a-real-key" "" "$(body "" bad-key)")"
 [[ "$code" == 401 || "$code" == 403 ]] && pass "unknown API key -> HTTP ${code}" || fail "unknown API key -> HTTP ${code}"
 sent_at=$(date +%s)
 read -r code secs <<<"$(post "$KEY_A" "x-obs-tenant: ${B}" "$(body "$B" "a-pretending-to-be-b")")"
-[[ "$code" == 200 ]] && pass "tenant ${A}'s key -> HTTP 200 in ${secs}s (stored durably in Firehose)" \
+[[ "$code" == 200 ]] && pass "tenant ${A}'s key -> HTTP 200 in ${secs}s (stored durably in the write-ahead log)" \
   || fail "tenant ${A}'s key -> HTTP ${code}"
 
 # Freshness: how long until the record is an object in S3.
@@ -83,7 +77,7 @@ for _ in $(seq 60); do
   (( $(count "_incoming/tenant=${A}/logs/") >= 1 )) && { landed=$(( $(date +%s) - sent_at )); break; }
   sleep 2
 done
-[[ -n "$landed" ]] && pass "record in S3 under ${A} ${landed}s after it was sent (Firehose buffer: 30s)" \
+[[ -n "$landed" ]] && pass "record in S3 under ${A} ${landed}s after it was sent (merger buffer: 30s)" \
   || fail "record not in S3 after 120s"
 [[ "$(count "_incoming/tenant=${B}/")" == 0 ]] \
   && pass "${A} claimed to be ${B} (header and obs.tenant); nothing stored under ${B}" \
@@ -133,7 +127,7 @@ aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$LG"
 rc="$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$LG" --query 'tasks[0].containers[0].exitCode' --output text)"
 [[ "$rc" == 0 ]] && pass "load generator sent ${SENT} records (OTLP protobuf over HTTPS) and exited cleanly" \
   || fail "load generator exit code ${rc} (see /obs/loadgen logs)"
-sleep 45  # Firehose buffer (30s) + delivery
+sleep 45  # merger buffer (30s) + writing
 
 DT="$(date -u +%Y-%m-%d)"
 SQL="SELECT count(*) FROM obs.raw_logs
@@ -150,7 +144,7 @@ elif (( GOT > SENT )); then info "${GOT} stored for ${SENT} sent: $((GOT - SENT)
 else fail "${GOT} of ${SENT} records stored: $((SENT - GOT)) missing"; fi
 
 errs="$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "_incoming/_errors/tenant=${A}/" --query 'length(not_null(Contents, `[]`))' --output text)"
-(( errs == 0 )) && pass "no Firehose delivery errors" || fail "${errs} objects under _incoming/_errors/tenant=${A}/"
+(( errs == 0 )) && pass "no delivery errors" || fail "${errs} objects under _incoming/_errors/tenant=${A}/"
 info "Lambda invocations for this run: $(aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Invocations \
   --dimensions Name=FunctionName,Value=obs-ingest --start-time "$(date -u -d '-30 min' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
   --period 1800 --statistics Sum --query 'Datapoints[0].Sum' --output text)"

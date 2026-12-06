@@ -133,7 +133,7 @@ The review brief listed seven claims about the frontend. Here is what the code s
 |---|---|
 | `services/web/` | The SPA (React + Vite), its mock backend (`mock/`), build scripts (`scripts/`) |
 | `services/compaction/` | Query engine (JSON, PromQL, SQL), query HTTP API and jobs, index lookup, fast-lane indexer, compaction to Parquet |
-| `services/ingest/` | OTLP/HTTP ingest, API-key authorizer, RUM, CloudWatch metric streams, drop rules |
+| `services/ingest/` | API-key authorizer; the OTLP records code alerts and synthetics share (the ingest itself: leasyd-engine `crates/ingest`) |
 | `services/tenants/` | Tenant control plane (`admin.py`), self-service account and sign-up (`account.py`), Stripe billing, emails |
 | `services/alerts/` | Alert channels and rules, SLO burn alerts, dashboards API |
 | `services/synthetics/` | HTTP and browser checks, maintenance windows, SLO definitions, SSRF guard |
@@ -443,7 +443,7 @@ Nothing is reused across invocations. `import duckdb` is at module level, so eve
 | `/v1/logs`, `/v1/traces`, `/v1/metrics` | API-key authorizer (ingest scope) |
 | `/v1/query`, `/v1/query/{job}`, `/v1/mcp` | API-key authorizer (read scope) |
 | `/v1/aws/cloudwatch-metrics`, `-logs` | Retired 2026-12-06 (routes removed; the Firehose access-key authorizer is kept, unused) |
-| `/v1/rum` | **None**; public browser key and origin allow-list checked in `rum.py` |
+| `/v1/rum` | **None**; public browser key and origin allow-list checked by the ingest (leasyd-engine `crates/ingest/src/rum.rs`) |
 | `/v1/signup` | **None**; throttled 1 rps, per-address and per-day counters |
 | `/v1/stripe/webhook` | **None**; HMAC Stripe signature |
 

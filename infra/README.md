@@ -365,27 +365,12 @@ aws lambda invoke --function-name obs-query --cli-binary-format raw-in-base64-ou
   "group_by": ["attributes.http.route"], "aggs": [{"fn": "count"}]}' /dev/stdout
 ```
 
-### T6: compress before Firehose
+### T6: compress before Firehose (history)
 
-Firehose bills the bytes it receives, and ingest sent it uncompressed OTLP JSON (2.1x the protobuf
-customers send), so Firehose was about half the cost. Now ingest can gzip each record
-(`RecordCompression=gzip` on obs-phaseT2) and tenant streams pass records through
-(`CompressionFormat: UNCOMPRESSED`); the S3 object is gzip members back to back, a valid `.gz`.
-Every raw-file reader accepts all encodings of the changeover (Firehose-gzipped, per-record gzip,
-plain, and gzip-in-gzip), so no step can break reads. Roll out in this order:
-
-```bash
-infra/deploy-phase2.sh --parameter-overrides ScheduleState=ENABLED AllowCrashInjection=false   # readers
-infra/deploy-phase4.sh --parameter-overrides BytesPerWorker=67108864                           # query readers
-infra/deploy-phaseT5.sh                                                                        # new streams pass through
-python3 infra/migrate-stream-compression.py --apply                                            # existing streams
-infra/deploy-phaseT2.sh --parameter-overrides RecordCompression=gzip                           # ingest compresses
-```
-
-Proof that customers see no difference: `infra/compression-check.py send before` (before the last
-step), `send after` (after it), then `compare`, which reads both batches back through `obs-query`
-and requires every field of every record to match. Locally, tests require identical Parquet (every
-column, and the blooms) for all four encodings, and for the same requests with compression off and on.
+Ingest gzipped each record before Firehose (`RecordCompression=gzip`), which billed the bytes it
+received. Firehose was retired on 2026-12-06 (see the write-ahead log below); the Rust ingest still
+gzips each record it writes, and every raw-file reader accepts all the encodings (Firehose-gzipped,
+per-record gzip, plain, gzip-in-gzip).
 
 ## Phase T7: failure visibility
 
@@ -658,11 +643,12 @@ infra/deploy-phaseW1.sh      # the Alerts pages
 
 ## Ingest on the Rust engine: the write-ahead log
 
-The ingest of github.com/mohamed-khalif/leasyd-engine (its `docs/INGEST.md`) answers as
-`services/ingest/ingest.py` does, but writes each request's records to an S3 Express One Zone
-bucket (the write-ahead log) instead of the tenant's Firehose stream; `obs-wal-merger` joins them
-into the same `_incoming/` files Firehose writes (30 s or 64 MB), so the fast lane and compaction
-are unchanged. Alerts and synthetics still put on the tenant streams.
+`obs-ingest` is the ingest of github.com/mohamed-khalif/leasyd-engine (its `docs/INGEST.md`): it
+writes each request's records to an S3 Express One Zone bucket (the write-ahead log);
+`obs-wal-merger` joins them into the `_incoming/` files Firehose used to write (30 s or 64 MB), for
+the fast lane and compaction. Alerts and synthetics write there too (`services/ingest/ingest.py`, now
+only the records code they share). The Python ingest and the tenant Firehose streams were retired
+on 2026-12-06.
 
 Once, with admin credentials (the boundary gains `s3express:CreateSession` on `obs-wal-*`, and
 `obs-deployer` may manage that bucket):
@@ -678,8 +664,7 @@ Then (ENGINE_BIN: the engine's arm64 binaries `ingest` and `wal-merger`):
 
 ```bash
 ENGINE_BIN=<dir> infra/deploy-wal.sh                 # bucket, merger, obs-ingest-rust (tests)
-ENGINE=rust ENGINE_BIN=<dir> infra/deploy-phaseT2.sh # obs-ingest on Rust
-infra/deploy-phaseT2.sh                              # back to Python (Firehose)
+ENGINE_BIN=<dir> infra/deploy-phaseT2.sh             # the API, with obs-ingest
 ENGINE_BIN=<dir> infra/deploy-wal.sh --parameter-overrides TestIngest=false   # drop the test function
 ```
 

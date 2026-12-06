@@ -71,7 +71,7 @@ seal() { invoke obs-day-sealer "{\"only\":{\"tenant\":\"${T}\",\"signal\":\"logs
 # ---- 1. Two batches (two services' worth of IDs), compact, seal ----
 [[ "$(post "$(batch 1000 400)")" == 200 && "$(post "$(batch 5000 400)")" == 200 ]] && pass "sent 800 records with known trace ids" \
   || { fail "send"; exit 1; }
-info "waiting for Firehose (~60 s)"; sleep 70
+info "waiting for the write-ahead log merger (~60 s)"; sleep 70
 compact_all
 seal && [[ "$(py "d['sealed']")" == "['${T}/logs/${DAY}']" ]] && pass "day ${DAY} sealed" || fail "seal: $RESULT"
 
@@ -86,7 +86,7 @@ lookup "$(printf 'f%.0s' {1..32})"
 
 # ---- 3. Late data: day untrusted until re-sealed ----
 [[ "$(post "$(batch 9000 10)")" == 200 ]] || fail "send late batch"
-info "waiting for Firehose (~60 s)"; sleep 70
+info "waiting for the write-ahead log merger (~60 s)"; sleep 70
 compact_all
 lookup "$(printf '%032x' 9005)"
 [[ "$(py "len(d['files']), d['stats']['days_checked']")" == "(1, 0)" ]] \
