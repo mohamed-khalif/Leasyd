@@ -563,6 +563,12 @@ def _seal(kind, tenant, signal, day, hour, now, context, force=False):
     sealed = int(item.get("sealed", {}).get("N", "-1"))
     if dirty == 0 or item.get("ids_deleted"):
         return "nothing to seal"   # no committed chunk yet, or digests gone (per-file blooms serve it)
+    if kind == "hour":
+        # An hour's digests go with its day's: rebuilt from what is left (a late chunk), its filter
+        # would rule out every earlier ID.
+        day_key = _ddb_key(_period_key("day", tenant, signal, day, None))
+        if ddb.get_item(TableName=TABLE, Key=day_key, ConsistentRead=True).get("Item", {}).get("ids_deleted"):
+            return "nothing to seal"
     if sealed == dirty:
         if kind == "day" and now >= _day_end(day) + KEEP_IDS and not force:
             # Re-sealing needs every digest, so from here on a late chunk leaves

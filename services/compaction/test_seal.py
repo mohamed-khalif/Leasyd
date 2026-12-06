@@ -200,3 +200,16 @@ def test_late_chunk_makes_the_hour_untrusted_until_resealed(today):
     out = lookup.lookup(**RANGE, match={"trace_id": late})
     assert len(out["files"]) == 1 and out["stats"]["hours_checked"] == 1
     assert keys(f"data/tenant=acme/logs/_bloom/hour/dt={DAY}/hour=10/v=1/") == []   # old version removed
+
+
+def test_hour_not_resealed_once_the_days_digests_are_gone(sealed):
+    """Sealing an hour by hand after its day's digests were deleted would build its filter from a late
+    chunk alone and rule out every earlier ID: the hour stays on per-file blooms instead."""
+    handler, lookup = sealed
+    later = datetime(2026, 9, 26, tzinfo=timezone.utc) + timedelta(days=5)
+    assert handler._seal_day("acme", "logs", DAY, later, None) == "ids_deleted"
+    put("10", "late", ["c" * 32])
+    compact_hour(handler, "10")
+    hour = {"only": {"tenant": "acme", "signal": "logs", "dt": DAY, "hour": "10"}}
+    assert handler.sealer(hour, None)["sealed"] == []
+    assert len(lookup.lookup(**RANGE, match={"trace_id": T[0]})["files"]) == 1
