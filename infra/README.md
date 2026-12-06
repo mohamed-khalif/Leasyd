@@ -689,8 +689,7 @@ The same functions (names, roles, memory, timeouts, schedules, events, settings)
 binaries (`compaction-worker`, `compaction-dispatcher`, `recent-indexer`, `day-sealer`,
 `index-lookup`), built as above; `infra/compaction-template.py` makes the templates. They read and write
 the same S3 keys and catalog items as the Python ones (the engine's golden tests), so each can switch
-alone, in either order, and back. The summaries backfill isn't in the Rust worker: switching the worker
-adds `obs-summaries-backfill` (the Python worker), which `infra/backfill_summaries.py` then uses.
+alone, in either order, and back.
 Nothing here costs anything while idle.
 
 ```bash

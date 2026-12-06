@@ -11,8 +11,6 @@ FUNCTION: which to switch (default: every one in the template), e.g. obs-recent-
 phase3 also takes "obs-index-lookup-rust": the Python lookup stays, and the Rust one is added beside it
 under that name, for infra/compare-lookup.py to check both against the same catalog before the switch.
 
-When obs-compaction-worker switches, obs-summaries-backfill is added: the Python worker under another
-name, for infra/backfill_summaries.py's one-off job (not in the Rust worker).
 deploy-phase2.sh and deploy-phase3.sh use this with ENGINE=rust; deploying without it puts Python back.
 """
 import sys
@@ -80,9 +78,6 @@ def main(src, out, *names):
             continue
         assert name in present, f"{name} is not in {src}"
         handler, binary = FUNCTIONS[name]
-        if name == "obs-compaction-worker":
-            extra += copy_as(lines, name, "obs-summaries-backfill", "BackfillFunction",
-                             "The Python worker, for infra/backfill_summaries.py (not in the Rust worker)")
         start, end = block(lines, name)
         to_rust(lines, start, end, handler, binary)
     if "obs-index-lookup-rust" in names:
