@@ -7,6 +7,12 @@ Description: >
   obs-phase2 and obs-phaseT2. Deploy with infra/deploy-phaseT5.sh.
 
 Parameters:
+  IngestStreams:
+    Type: String
+    Default: firehose
+    AllowedValues: [firehose, wal]
+    Description: wal - data goes to the write-ahead log (obs-wal), so new tenants get no Firehose streams;
+      firehose - each tenant gets its streams, as before (deploy-phaseT5.sh picks wal once obs-wal exists).
   StandardPlanId:
     Type: String
     Description: obs-phaseT2 output StandardPlanId (deploy-phaseT5.sh passes it).
@@ -196,6 +202,7 @@ Resources:
           SETTLE_MINUTES: !Ref SettleMinutes
           RETENTION_DAYS: !Ref RetentionDays
           USER_POOL_ID: !Ref UserPoolId
+          INGEST_STREAMS: !Ref IngestStreams
       Tags:
         - { Key: project, Value: obs }
         - { Key: phase, Value: "T5" }

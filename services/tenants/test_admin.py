@@ -538,3 +538,17 @@ def test_browser_keys_are_public_web_monitoring_keys(adm):
     assert "browser keys aren't rotated" in call(adm, "rotate", tenant="acme", scope="browser")["error"]
     assert call(adm, "revoke", tenant="acme", key_id=out["key_id"])["revoked"] == [out["key_id"]]
     assert key_status(adm, "acme")[out["key_id"]] == "revoked"
+
+
+def test_with_the_write_ahead_log_tenants_get_no_streams(adm, monkeypatch):
+    """INGEST_STREAMS=wal: no Firehose streams to create, tune or restore; the merger reads
+    buffer_seconds from the tenant record."""
+    monkeypatch.setattr(adm, "INGEST_STREAMS", "wal")
+    out = call(adm, "create", tenant="acme", buffer_seconds=15)
+    assert out["api_key"].startswith("obs_") and streams() == []
+    assert call(adm, "status", tenant="acme")["buffer_seconds"] == 15
+    assert call(adm, "tune", tenant="acme", buffer_seconds=10) == {"tenant": "acme", "buffer_seconds": 10}
+    assert call(adm, "status", tenant="acme")["buffer_seconds"] == 10
+    assert call(adm, "restore")["tenants"] == ["acme"] and streams() == []
+    call(adm, "delete", tenant="acme")
+    assert call(adm, "status", tenant="acme")["status"] in ("deleting", "deleted")

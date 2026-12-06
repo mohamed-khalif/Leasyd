@@ -33,7 +33,7 @@ Invoke with {"action": ..., ...}; infra/tenant.sh wraps it.
   revoke  {tenant, key_id?}      refuse one key, or all of the tenant's keys
   delete  {tenant}               refuse all keys, cancel its Stripe subscription, remove the streams, then purge every
                                  object and index entry of the tenant (see below)
-  tune    {tenant, buffer_seconds}  how long the tenant's Firehose streams buffer before writing
+  tune    {tenant, buffer_seconds}  how long the tenant's data waits before it is written to a raw file
                                  a file (default BUFFER_SECONDS). Shorter for high-volume
                                  tenants: smaller files are parsed sooner and faster
                                  (fresher data), at the cost of more files
@@ -115,6 +115,9 @@ BUFFER_SECONDS = int(os.environ.get("BUFFER_SECONDS", "30"))
 SETTLE = timedelta(minutes=int(os.environ.get("SETTLE_MINUTES", "20")))
 RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "30"))
 SIGNALS = ("logs", "traces", "metrics", "profiles")   # one Firehose stream each (ingest; compaction)
+# "wal": ingest, alerts and synthetics write to the write-ahead log (obs-wal; its merger reads each
+# tenant's buffer_seconds), so tenants get no Firehose streams; "firehose": as before.
+INGEST_STREAMS = os.environ.get("INGEST_STREAMS", "firehose")
 SUMMARY_TABLES = ("svc_1m", "edge_1m", "rum")   # compaction/compact.py SUMMARIES: indexed like signals
 _TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 USER_POOL = os.environ.get("USER_POOL_ID", "")   # Cognito user pool of obs-state (empty: no logins)
@@ -625,7 +628,7 @@ def _email(email):
 def tune(tenant, buffer_seconds, context=None):
     secs = _buffer_seconds(buffer_seconds)
     rec = _active(tenant)
-    for sig in SIGNALS:
+    for sig in SIGNALS if INGEST_STREAMS == "firehose" else ():
         name = f"obs-t-{tenant}-{sig}"
         d = firehose.describe_delivery_stream(DeliveryStreamName=name)["DeliveryStreamDescription"]
         dest = d["Destinations"][0]
@@ -1021,7 +1024,9 @@ def _revoke_key(k, delete_from_gateway=False):
 def _provision_streams(tenant, buffer_seconds=BUFFER_SECONDS):
     """One Firehose stream per signal, obs-t-<tenant>-<signal>, delivering
     gzipped OTLP JSON to _incoming/tenant=<T>/<signal>/. Returns once all are
-    ACTIVE (about a minute for new streams)."""
+    ACTIVE (about a minute for new streams). None with the write-ahead log."""
+    if INGEST_STREAMS != "firehose":
+        return
     for sig in SIGNALS:
         name = f"obs-t-{tenant}-{sig}"
         try:

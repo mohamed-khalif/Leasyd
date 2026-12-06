@@ -17,6 +17,10 @@ EMAIL_FROM="$(aws cloudformation describe-stacks --stack-name obs-phaseE1 \
   --query "Stacks[0].Outputs[?OutputKey=='EmailFrom'].OutputValue" --output text 2>/dev/null || true)"
 [[ "$EMAIL_FROM" == None ]] && EMAIL_FROM=""
 
+# Once the write-ahead log (obs-wal) exists, new tenants get no Firehose streams. WAL=off: streams as before.
+STREAMS=firehose
+aws cloudformation describe-stacks --stack-name obs-wal >/dev/null 2>&1 && [[ "${WAL:-}" != off ]] && STREAMS=wal
+
 infra/build-tenants.sh
 infra/data-bucket-rules.sh      # retention backstop (and screenshots) on the data bucket
 aws cloudformation package \
@@ -28,5 +32,5 @@ aws cloudformation deploy --stack-name obs-phaseT5 \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=T5 \
   --parameter-overrides "StandardPlanId=$(t2 StandardPlanId)" "TestTinyPlanId=$(t2 TestTinyPlanId)" \
                         "FreePlanId=$(t2 FreePlanId)" "ApiId=$(t2 ApiId)" \
-                        "UserPoolId=$(u1 UserPoolId)" "AppClientId=$(u1 AppClientId)" "EmailFrom=${EMAIL_FROM}" \
+                        "UserPoolId=$(u1 UserPoolId)" "AppClientId=$(u1 AppClientId)" "EmailFrom=${EMAIL_FROM}" "IngestStreams=${STREAMS}" \
                         "DemoUser=${DEMO_USER-$(aws ssm get-parameter --name /obs/demo/viewer-user --query Parameter.Value --output text 2>/dev/null || true)}" "$@"
