@@ -15,13 +15,26 @@ import botocore.config
 lam = boto3.client("lambda", config=botocore.config.Config(read_timeout=900, retries={"max_attempts": 0}))
 
 
+def function():
+    """The Python worker: obs-summaries-backfill once obs-compaction-worker runs the Rust engine
+    (infra/compaction-template.py), which doesn't do this job."""
+    try:
+        lam.get_function(FunctionName="obs-summaries-backfill")
+        return "obs-summaries-backfill"
+    except lam.exceptions.ResourceNotFoundException:
+        return "obs-compaction-worker"
+
+
+FUNCTION = function()
+
+
 def accounts():
     out = subprocess.run(["infra/tenant.sh", "list"], capture_output=True, text=True, check=True).stdout
     return [line.split()[0] for line in out.splitlines() if len(line.split()) > 1 and line.split()[1] == "active"]
 
 
 def day(tenant, d):
-    r = lam.invoke(FunctionName="obs-compaction-worker",
+    r = lam.invoke(FunctionName=FUNCTION,
                    Payload=json.dumps({"summaries_backfill": {"tenant": tenant, "day": d}}).encode())
     out = json.loads(r["Payload"].read() or b"{}")
     if r.get("FunctionError"):

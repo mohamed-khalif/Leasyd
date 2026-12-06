@@ -682,3 +682,30 @@ ENGINE=rust ENGINE_BIN=<dir> infra/deploy-phaseT2.sh # obs-ingest on Rust
 infra/deploy-phaseT2.sh                              # back to Python (Firehose)
 ENGINE_BIN=<dir> infra/deploy-wal.sh --parameter-overrides TestIngest=false   # drop the test function
 ```
+
+### Compaction, fast lane and lookup on the Rust engine
+
+The same functions (names, roles, memory, timeouts, schedules, events, settings) running the engine's
+binaries (`compaction-worker`, `compaction-dispatcher`, `recent-indexer`, `day-sealer`,
+`index-lookup`), built as above; `infra/compaction-template.py` makes the templates. They read and write
+the same S3 keys and catalog items as the Python ones (the engine's golden tests), so each can switch
+alone, in either order, and back. The summaries backfill isn't in the Rust worker: switching the worker
+adds `obs-summaries-backfill` (the Python worker), which `infra/backfill_summaries.py` then uses.
+Nothing here costs anything while idle.
+
+```bash
+# 1. The Rust lookup beside the Python one, checked on live data (read-only), then switched.
+ENGINE=rust ENGINE_BIN=<dir> RUST_FUNCTIONS=obs-index-lookup-rust infra/deploy-phase3.sh
+python3 infra/compare-lookup.py [ACCOUNT ...] [trace_id=<a real id> ...]
+ENGINE=rust ENGINE_BIN=<dir> infra/deploy-phase3.sh            # obs-index-lookup on Rust (the side one goes)
+# 2. The fast lane and the sealer.
+ENGINE=rust ENGINE_BIN=<dir> RUST_FUNCTIONS="obs-recent-indexer obs-day-sealer" infra/deploy-phase2.sh
+# 3. The dispatcher and the workers (every function in obs-phase2).
+ENGINE=rust ENGINE_BIN=<dir> infra/deploy-phase2.sh
+# Back to Python: the same scripts without ENGINE=rust.
+infra/deploy-phase2.sh && infra/deploy-phase3.sh
+```
+
+After each step: a query finds data sent a minute earlier (the fast lane), the next compaction run
+leaves no errors (`obs-compaction-worker` logs, the `WorkerErrorsAlarm`), and `OldestIncomingAgeMinutes`
+stays under the grace period plus an hour.
