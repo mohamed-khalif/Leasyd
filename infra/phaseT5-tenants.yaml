@@ -7,12 +7,6 @@ Description: >
   obs-phase2 and obs-phaseT2. Deploy with infra/deploy-phaseT5.sh.
 
 Parameters:
-  IngestStreams:
-    Type: String
-    Default: firehose
-    AllowedValues: [firehose, wal]
-    Description: wal - data goes to the write-ahead log (obs-wal), so new tenants get no Firehose streams;
-      firehose - each tenant gets its streams, as before (deploy-phaseT5.sh picks wal once obs-wal exists).
   StandardPlanId:
     Type: String
     Description: obs-phaseT2 output StandardPlanId (deploy-phaseT5.sh passes it).
@@ -130,18 +124,6 @@ Resources:
                   - !Sub "arn:aws:apigateway:${AWS::Region}::/usageplans/*/keys"
                   - !Sub "arn:aws:apigateway:${AWS::Region}::/usageplans/*/keys/*"
                   - !Sub "arn:aws:apigateway:${AWS::Region}::/tags/*"
-              - Sid: Streams
-                Effect: Allow
-                Action: [firehose:CreateDeliveryStream, firehose:DeleteDeliveryStream,
-                         firehose:DescribeDeliveryStream, firehose:TagDeliveryStream,
-                         firehose:UpdateDestination]   # tune: buffer interval
-                Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
-              - Sid: StreamRole
-                Effect: Allow
-                Action: iam:PassRole
-                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/obs-firehose"
-                Condition:
-                  StringEquals: { "iam:PassedToService": firehose.amazonaws.com }
               - Sid: UserLogins     # invite-user / remove-user, and tenant deletion
                 Effect: Allow
                 Action: [cognito-idp:AdminCreateUser, cognito-idp:AdminDeleteUser,
@@ -192,7 +174,6 @@ Resources:
           INDEX_TABLE: obs-index
           USAGE_TABLE: obs-usage
           BUCKET: !Sub "obs-data-${AWS::AccountId}-${AWS::Region}"
-          FIREHOSE_ROLE_ARN: !Sub "arn:aws:iam::${AWS::AccountId}:role/obs-firehose"
           USAGE_PLANS: !If
             - HasFreePlan
             - !Sub '{"standard": "${StandardPlanId}", "test-tiny": "${TestTinyPlanId}", "free": "${FreePlanId}"}'
@@ -202,7 +183,6 @@ Resources:
           SETTLE_MINUTES: !Ref SettleMinutes
           RETENTION_DAYS: !Ref RetentionDays
           USER_POOL_ID: !Ref UserPoolId
-          INGEST_STREAMS: !Ref IngestStreams
       Tags:
         - { Key: project, Value: obs }
         - { Key: phase, Value: "T5" }

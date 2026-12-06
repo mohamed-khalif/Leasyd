@@ -2,7 +2,7 @@
 
 Invoke with {"action": ..., ...}; infra/tenant.sh wraps it.
 
-  create  {tenant, plan, buffer_seconds?}  ingest streams, tenant record, first API key (returned once)
+  create  {tenant, plan, buffer_seconds?}  tenant record, first API key (returned once)
   rotate  {tenant, grace_hours, scope?}  a new key of that scope (default ingest); the tenant's
                                  other keys of that scope keep working for grace_hours
                                  (default 24), then are refused
@@ -31,7 +31,7 @@ Invoke with {"action": ..., ...}; infra/tenant.sh wraps it.
   remove-user {tenant, email}    sign them out everywhere and delete the login
   users   {tenant}               the tenant's users
   revoke  {tenant, key_id?}      refuse one key, or all of the tenant's keys
-  delete  {tenant}               refuse all keys, cancel its Stripe subscription, remove the streams, then purge every
+  delete  {tenant}               refuse all keys, cancel its Stripe subscription, then purge every
                                  object and index entry of the tenant (see below)
   tune    {tenant, buffer_seconds}  how long the tenant's data waits before it is written to a raw file
                                  a file (default BUFFER_SECONDS). Shorter for high-volume
@@ -46,8 +46,7 @@ Invoke with {"action": ..., ...}; infra/tenant.sh wraps it.
   retention {}                   scheduled daily: delete every active tenant's data older than
                                  RETENTION_DAYS (see below)
   restore {}                     after the API stack is recreated (infra/up.sh): every active
-                                 tenant's streams exist and its live keys are in the current
-                                 usage plans. Safe to repeat
+                                 tenant's live keys are in the current usage plans. Safe to repeat
   purge   {tenant}               internal: one purge pass (re-invokes itself if long)
 
 Plans: "free" (self-service sign-ups) and "standard"; each has an API Gateway usage plan (rate
@@ -62,7 +61,7 @@ key, for the tenant's usage plan (rate limits).
 
 Deletion: the tenant is marked "deleting" and its keys revoked, so nothing
 new is accepted (API Gateway may honour a cached "allow" for up to a minute).
-Its Firehose streams are deleted. A purge pass then deletes everything under
+A purge pass then deletes everything under
 _incoming/tenant=<T>/, _incoming/_errors/tenant=<T>/ and data/tenant=<T>/, and
 every obs-index item whose key starts "<T>#" or "_lease#<T>#". A compaction
 worker or fast-lane indexer already running for the tenant can still write
@@ -102,7 +101,6 @@ TENANTS = os.environ["TENANTS_TABLE"]
 INDEX = os.environ["INDEX_TABLE"]
 USAGE = os.environ["USAGE_TABLE"]
 BUCKET = os.environ["BUCKET"]
-FIREHOSE_ROLE = os.environ["FIREHOSE_ROLE_ARN"]
 PLANS = json.loads(os.environ.get("USAGE_PLANS", "{}"))  # plan name -> API Gateway usage plan id
 PLAN_DAILY_GB = {"free": 1, "standard": None, "test-tiny": None}   # data a day ingest accepts (None: no cap)
 # Search units a day (one per query worker, ~256 MB read), as obs-query-api enforces them
@@ -114,10 +112,10 @@ SELF = os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "obs-tenant-admin")
 BUFFER_SECONDS = int(os.environ.get("BUFFER_SECONDS", "30"))
 SETTLE = timedelta(minutes=int(os.environ.get("SETTLE_MINUTES", "20")))
 RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "30"))
-SIGNALS = ("logs", "traces", "metrics", "profiles")   # one Firehose stream each (ingest; compaction)
-# "wal": ingest, alerts and synthetics write to the write-ahead log (obs-wal; its merger reads each
-# tenant's buffer_seconds), so tenants get no Firehose streams; "firehose": as before.
-INGEST_STREAMS = os.environ.get("INGEST_STREAMS", "firehose")
+SIGNALS = ("logs", "traces", "metrics", "profiles")   # data/tenant=<T>/<signal>/ (compaction)
+# Ingest, alerts and synthetics write to the write-ahead log (obs-wal), whose merger reads each tenant's
+# buffer_seconds: tenants have nothing to provision for their data (the Firehose streams were retired
+# 2026-12-06).
 SUMMARY_TABLES = ("svc_1m", "edge_1m", "rum")   # compaction/compact.py SUMMARIES: indexed like signals
 _TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 USER_POOL = os.environ.get("USER_POOL_ID", "")   # Cognito user pool of obs-state (empty: no logins)
@@ -145,7 +143,6 @@ usage_t = ddb.Table(USAGE)
 cognito = boto3.client("cognito-idp")
 s3 = boto3.client("s3")
 apigw = boto3.client("apigateway")
-firehose = boto3.client("firehose")
 lam = boto3.client("lambda")
 sns = boto3.client("sns")
 
@@ -235,7 +232,6 @@ def create(tenant, plan="standard", buffer_seconds=None, company=None, issue_key
         raise Refused(f"{tenant} is being deleted; wait until it is deleted")
     if rec and rec["status"] == "active":
         raise Refused(f"{tenant} already exists; use rotate for a new key")
-    _provision_streams(tenant, secs)
     item = {"pk": f"tenant#{tenant}", "tenant": tenant, "status": "active", "plan": plan,
             "buffer_seconds": secs, "created_at": _iso(_now()), "company": company or (rec or {}).get("company") or tenant}
     if PLAN_DAILY_GB.get(plan):
@@ -520,11 +516,6 @@ def delete(tenant, context=None):
             billing.stripe("DELETE", f"/subscriptions/{rec['stripe_subscription_id']}", {"invoice_now": True})
         except billing.BillingError as e:
             print(json.dumps({"billing": "subscription not cancelled; cancel it in Stripe", "tenant": tenant, "error": str(e)}))
-    for sig in SIGNALS:
-        try:
-            firehose.delete_delivery_stream(DeliveryStreamName=f"obs-t-{tenant}-{sig}")
-        except firehose.exceptions.ResourceNotFoundException:
-            pass
     for u in _users(tenant):
         if u["status"] == "active":
             _remove_login(u)
@@ -628,16 +619,6 @@ def _email(email):
 def tune(tenant, buffer_seconds, context=None):
     secs = _buffer_seconds(buffer_seconds)
     rec = _active(tenant)
-    for sig in SIGNALS if INGEST_STREAMS == "firehose" else ():
-        name = f"obs-t-{tenant}-{sig}"
-        d = firehose.describe_delivery_stream(DeliveryStreamName=name)["DeliveryStreamDescription"]
-        dest = d["Destinations"][0]
-        hints = dest["ExtendedS3DestinationDescription"]["BufferingHints"]
-        firehose.update_destination(
-            DeliveryStreamName=name, CurrentDeliveryStreamVersionId=d["VersionId"],
-            DestinationId=dest["DestinationId"],
-            ExtendedS3DestinationUpdate={"BufferingHints": {"SizeInMBs": hints["SizeInMBs"],
-                                                            "IntervalInSeconds": secs}})
     if "pk" in rec:   # tenants created before T5 have no record
         tenants.update_item(Key={"pk": f"tenant#{tenant}"}, UpdateExpression="SET buffer_seconds = :s",
                             ExpressionAttributeValues={":s": secs})
@@ -646,7 +627,7 @@ def tune(tenant, buffer_seconds, context=None):
 
 def _buffer_seconds(v):
     secs = int(v)
-    if not 0 <= secs <= 900:   # Firehose's range
+    if not 0 <= secs <= 900:   # as Firehose allowed (the write-ahead log merger reads it)
         raise Refused(f"buffer_seconds must be 0-900, not {v!r}")
     return secs
 
@@ -819,9 +800,8 @@ def _day_folders(prefix):
 
 
 def restore(context=None):
-    """Tenants, keys and streams outlive the compute stacks (infra/down.sh keeps them), but a
-    recreated API has new usage plans, which hold none of the keys. Put every live key back in
-    its plan and make sure every active tenant has its streams."""
+    """Tenants and keys outlive the compute stacks (infra/down.sh keeps them), but a recreated API
+    has new usage plans, which hold none of the keys. Put every live key back in its plan."""
     tenants_done, keys_added = [], []
     in_plan = {plan_id: {k["id"] for page in apigw.get_paginator("get_usage_plan_keys").paginate(usagePlanId=plan_id)
                          for k in page["items"]}
@@ -829,8 +809,6 @@ def restore(context=None):
     for t in list_tenants()["tenants"]:
         if t["status"] != "active":
             continue
-        rec = _record(t["tenant"])
-        _provision_streams(t["tenant"], int(rec.get("buffer_seconds", BUFFER_SECONDS)))
         for k in _keys(t["tenant"]):
             if k["status"] not in ("active", "expiring") or k.get("scope") == "browser":   # browser keys: no gateway key
                 continue
@@ -1019,41 +997,6 @@ def _revoke_key(k, delete_from_gateway=False):
                                  patchOperations=[{"op": "replace", "path": "/enabled", "value": "false"}])
     except apigw.exceptions.NotFoundException:
         pass
-
-
-def _provision_streams(tenant, buffer_seconds=BUFFER_SECONDS):
-    """One Firehose stream per signal, obs-t-<tenant>-<signal>, delivering
-    gzipped OTLP JSON to _incoming/tenant=<T>/<signal>/. Returns once all are
-    ACTIVE (about a minute for new streams). None with the write-ahead log."""
-    if INGEST_STREAMS != "firehose":
-        return
-    for sig in SIGNALS:
-        name = f"obs-t-{tenant}-{sig}"
-        try:
-            firehose.create_delivery_stream(
-                DeliveryStreamName=name, DeliveryStreamType="DirectPut",
-                ExtendedS3DestinationConfiguration={
-                    "RoleARN": FIREHOSE_ROLE, "BucketARN": f"arn:aws:s3:::{BUCKET}",
-                    "Prefix": f"_incoming/tenant={tenant}/{sig}/dt=!{{timestamp:yyyy-MM-dd}}/hour=!{{timestamp:HH}}/",
-                    "ErrorOutputPrefix": f"_incoming/_errors/tenant={tenant}/{sig}/!{{firehose:error-output-type}}"
-                                         "/dt=!{timestamp:yyyy-MM-dd}/",
-                    "BufferingHints": {"SizeInMBs": 64, "IntervalInSeconds": buffer_seconds},
-                    # Ingest gzips each record before sending (Firehose bills received
-                    # bytes), so the stream passes them through: its objects are gzip
-                    # members back to back, a valid .gz file.
-                    "CompressionFormat": "UNCOMPRESSED", "FileExtension": ".json.gz",
-                },
-                Tags=[{"Key": "tenant", "Value": tenant}, {"Key": "project", "Value": "obs"}])
-        except firehose.exceptions.ResourceInUseException:
-            pass  # already exists
-    for sig in SIGNALS:
-        for _ in range(60):
-            st = firehose.describe_delivery_stream(DeliveryStreamName=f"obs-t-{tenant}-{sig}")
-            if st["DeliveryStreamDescription"]["DeliveryStreamStatus"] == "ACTIVE":
-                break
-            time.sleep(5)
-        else:
-            raise Refused(f"stream obs-t-{tenant}-{sig} not active after 5 minutes")
 
 
 def _purge_prefix(prefix, deadline):

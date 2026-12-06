@@ -78,13 +78,10 @@ def streams():
     return sorted(boto3.client("firehose").list_delivery_streams()["DeliveryStreamNames"])
 
 
-def test_create_makes_streams_record_and_hashed_key(adm):
+def test_create_makes_record_and_hashed_key_and_no_streams(adm):
     out = call(adm, "create", tenant="acme")
     assert out["api_key"].startswith("obs_") and len(out["api_key"]) == 44
-    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-profiles", "obs-t-acme-traces"]
-    cfg = boto3.client("firehose").describe_delivery_stream(DeliveryStreamName="obs-t-acme-logs")
-    dest = cfg["DeliveryStreamDescription"]["Destinations"][0]["ExtendedS3DestinationDescription"]
-    assert dest["Prefix"].startswith("_incoming/tenant=acme/logs/dt=")
+    assert streams() == []   # data goes to the write-ahead log
     st = call(adm, "status", tenant="acme")
     assert st["status"] == "active" and st["plan"] == "standard"
     assert [k["status"] for k in st["keys"]] == ["active"]
@@ -95,22 +92,17 @@ def test_create_makes_streams_record_and_hashed_key(adm):
     assert [k["id"] for k in usage_keys] == [out["key_id"]]
 
 
-def buffer_seconds(stream):
-    d = boto3.client("firehose").describe_delivery_stream(DeliveryStreamName=stream)["DeliveryStreamDescription"]
-    return d["Destinations"][0]["ExtendedS3DestinationDescription"]["BufferingHints"]["IntervalInSeconds"]
-
-
-def test_tune_sets_the_buffer_of_every_stream(adm):
+def test_tune_sets_the_tenants_buffer(adm):
+    """The write-ahead log merger reads buffer_seconds from the tenant record."""
     call(adm, "create", tenant="acme")
     call(adm, "create", tenant="big", buffer_seconds=15)
-    assert buffer_seconds("obs-t-acme-logs") == adm.BUFFER_SECONDS
-    assert {buffer_seconds(f"obs-t-big-{s}") for s in ("logs", "traces", "metrics")} == {15}
+    assert call(adm, "status", tenant="acme")["buffer_seconds"] == adm.BUFFER_SECONDS
+    assert call(adm, "status", tenant="big")["buffer_seconds"] == 15
     assert call(adm, "tune", tenant="acme", buffer_seconds=10) == {"tenant": "acme", "buffer_seconds": 10}
-    assert {buffer_seconds(f"obs-t-acme-{s}") for s in ("logs", "traces", "metrics")} == {10}
     assert call(adm, "status", tenant="acme")["buffer_seconds"] == 10
     assert "0-900" in call(adm, "tune", tenant="acme", buffer_seconds=901)["error"]
     assert "not an active tenant" in call(adm, "tune", tenant="nobody", buffer_seconds=10)["error"]
-
+    assert streams() == []
 
 def test_read_keys_have_their_own_scope_and_rotation(adm):
     ingest = call(adm, "create", tenant="acme")
@@ -194,7 +186,7 @@ def test_delete_purges_only_that_tenant_and_finishes_after_a_clean_pass(adm, mon
     out = call(adm, "delete", tenant="acme")
     assert out["status"] == "deleting" and out["revoked"] == [a["key_id"]]
     assert gateway_key(a["key_id"]) is None  # removed from API Gateway
-    assert streams() == ["obs-t-acme-2-logs", "obs-t-acme-2-metrics", "obs-t-acme-2-profiles", "obs-t-acme-2-traces"]
+    assert streams() == []
     assert adm.invoked == [{"action": "purge", "tenant": "acme"}]
     assert "being deleted" in call(adm, "create", tenant="acme")["error"]
 
@@ -311,14 +303,13 @@ def test_restore_puts_live_keys_in_new_plans_and_recreates_streams(adm, monkeypa
     api = apigw.get_rest_apis()["items"][0]["id"]
     new_plan = apigw.create_usage_plan(name="obs-standard-2", apiStages=[{"apiId": api, "stage": "ingest"}])["id"]
     monkeypatch.setitem(adm.PLANS, "standard", new_plan)
-    boto3.client("firehose").delete_delivery_stream(DeliveryStreamName="obs-t-acme-traces")
 
     out = call(adm, "restore")
     assert out["tenants"] == ["acme"]
     assert sorted(out["keys_added_to_plans"]) == sorted([a["key_id"], r["key_id"]])
     in_plan = {k["id"] for k in apigw.get_usage_plan_keys(usagePlanId=new_plan)["items"]}
     assert in_plan == {a["key_id"], r["key_id"]} and gone["key_id"] not in in_plan
-    assert streams() == ["obs-t-acme-logs", "obs-t-acme-metrics", "obs-t-acme-profiles", "obs-t-acme-traces"]
+    assert streams() == []
     assert call(adm, "restore")["keys_added_to_plans"] == []   # safe to repeat
 
 
@@ -425,7 +416,7 @@ def test_signup_makes_a_free_tenant_and_welcomes_its_owner(adm, mail):
     st = call(adm, "status", tenant="acme-inc")
     assert st["status"] == "active" and st["plan"] == "free" and st["daily_cap_bytes"] == 10**9
     assert st["keys"] == [] and st["company"] == "Acme Inc" and st["signed_up_by"] == "ana@acme.com"
-    assert streams() == ["obs-t-acme-inc-logs", "obs-t-acme-inc-metrics", "obs-t-acme-inc-profiles", "obs-t-acme-inc-traces"]
+    assert streams() == []
     assert call(adm, "users", tenant="acme-inc")["users"][0]["role"] == "owner"
     assert login("ana@acme.com")["custom:tenant"] == "acme-inc"
     (m,) = [message(x) for x in mail]
@@ -539,16 +530,3 @@ def test_browser_keys_are_public_web_monitoring_keys(adm):
     assert call(adm, "revoke", tenant="acme", key_id=out["key_id"])["revoked"] == [out["key_id"]]
     assert key_status(adm, "acme")[out["key_id"]] == "revoked"
 
-
-def test_with_the_write_ahead_log_tenants_get_no_streams(adm, monkeypatch):
-    """INGEST_STREAMS=wal: no Firehose streams to create, tune or restore; the merger reads
-    buffer_seconds from the tenant record."""
-    monkeypatch.setattr(adm, "INGEST_STREAMS", "wal")
-    out = call(adm, "create", tenant="acme", buffer_seconds=15)
-    assert out["api_key"].startswith("obs_") and streams() == []
-    assert call(adm, "status", tenant="acme")["buffer_seconds"] == 15
-    assert call(adm, "tune", tenant="acme", buffer_seconds=10) == {"tenant": "acme", "buffer_seconds": 10}
-    assert call(adm, "status", tenant="acme")["buffer_seconds"] == 10
-    assert call(adm, "restore")["tenants"] == ["acme"] and streams() == []
-    call(adm, "delete", tenant="acme")
-    assert call(adm, "status", tenant="acme")["status"] in ("deleting", "deleted")
