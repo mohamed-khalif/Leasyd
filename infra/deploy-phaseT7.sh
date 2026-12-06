@@ -54,6 +54,8 @@ aws cloudformation package \
   --template-file infra/phaseT7-monitoring.yaml \
   --s3-bucket "obs-artifacts-${ACCOUNT}-${AWS_DEFAULT_REGION}" --s3-prefix phaseT7 \
   --output-template-file infra/phaseT7-monitoring.packaged.yaml
+# WithHealthDashboard=false (as an extra argument) skips the Leasyd-health dashboard when the deploy user
+# lacks cloudwatch:PutDashboard (infra/iam/deployer-phaseT7.json grants it).
 aws cloudformation deploy --stack-name obs-phaseT7 \
   --template-file infra/phaseT7-monitoring.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=T7 \

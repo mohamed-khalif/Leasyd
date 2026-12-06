@@ -23,7 +23,7 @@ WAL_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-wal \
   --query "Stacks[0].Outputs[?OutputKey=='WalBucket'].OutputValue" --output text 2>/dev/null || true)"
 [[ -n "$WAL_BUCKET" && "$WAL_BUCKET" != None ]] || { echo "deploy obs-wal first (infra/deploy-wal.sh)" >&2; exit 1; }
 APP_ARGS+=("WalBucket=${WAL_BUCKET}")
-APP_ARGS+=("Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)")   # Leasyd's own alarm: MONITORING=1
+APP_ARGS+=("Monitoring=$([[ "${MONITORING:-1}" == 0 ]] && echo false || echo true)")   # Leasyd's own alarm: on unless MONITORING=0
 
 rm -rf services/alerts/build && mkdir -p services/alerts/build
 pip install -q --target services/alerts/build --only-binary=:all: --implementation cp --python-version 3.12 \

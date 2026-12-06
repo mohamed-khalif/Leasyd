@@ -29,6 +29,11 @@ Parameters:
   CanaryAppPasswordParameter:
     Type: String
     Default: /obs/canary/app-password
+  WithHealthDashboard:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: The Leasyd-health dashboard (the deploy user needs cloudwatch:PutDashboard on Leasyd-*).
   CanaryRate:
     Type: String
     Default: rate(1 minute)
@@ -36,6 +41,7 @@ Parameters:
 
 Conditions:
   RouteCheck: !Not [!Equals [!Ref AppClientId, ""]]
+  WithDashboard: !Equals [!Ref WithHealthDashboard, "true"]
 
 Resources:
   CanaryRole:
@@ -422,6 +428,42 @@ Resources:
       AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
       OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
 
+  # ---- The write-ahead log merger: every request's data passes through it (obs-wal).
+
+  WalMergerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: obs-wal-merger-errors
+      AlarmDescription: "Write-ahead log merger: 3 or more errors in 5 minutes. New data piles up in the log and is neither searchable nor compacted until it merges."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: obs-wal-merger }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
+      OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
+
+  WalMergerStoppedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: obs-wal-merger-stopped
+      AlarmDescription: "Write-ahead log merger: no runs in 5 minutes (it runs every minute). New data is accepted but not merged, so it is neither searchable nor compacted."
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: obs-wal-merger }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
+      OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
+
   # ---- Errors in functions the other stacks don't alarm on.
 
   RecentIndexerErrorsAlarm:
@@ -492,23 +534,6 @@ Resources:
       AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
       OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
 
-  DemoErrorsAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: obs-demo-errors
-      AlarmDescription: "Demo data generator (the public live demo goes stale): 3 or more errors in 5 minutes."
-      Namespace: AWS/Lambda
-      MetricName: Errors
-      Dimensions: [{ Name: FunctionName, Value: obs-demo }]
-      Statistic: Sum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 3
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
-      OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
-
   AiErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -553,23 +578,6 @@ Resources:
       Namespace: AWS/Lambda
       MetricName: Invocations
       Dimensions: [{ Name: FunctionName, Value: obs-alerts }]
-      Statistic: Sum
-      Period: 900
-      EvaluationPeriods: 1
-      Threshold: 1
-      ComparisonOperator: LessThanThreshold
-      TreatMissingData: breaching
-      AlarmActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
-      OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
-
-  DemoRunStoppedAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: obs-demo-stopped
-      AlarmDescription: "Demo data generator: the public live demo is going stale (no runs in 15 minutes)."
-      Namespace: AWS/Lambda
-      MetricName: Invocations
-      Dimensions: [{ Name: FunctionName, Value: obs-demo }]
       Statistic: Sum
       Period: 900
       EvaluationPeriods: 1
@@ -666,6 +674,7 @@ Resources:
   # ---- One page with the platform's health (CloudWatch > Dashboards > Leasyd-health).
   HealthDashboard:
     Type: AWS::CloudWatch::Dashboard
+    Condition: WithDashboard
     Properties:
       DashboardName: Leasyd-health
       DashboardBody: !Sub |

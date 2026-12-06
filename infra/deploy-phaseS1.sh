@@ -81,5 +81,5 @@ WAL_BUCKET="$(aws cloudformation describe-stacks --stack-name obs-wal \
 aws cloudformation deploy --stack-name obs-phaseS1 \
   --template-file infra/phaseS1-synthetics.packaged.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=obs phase=S1 \
-  --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ -n "${MONITORING:-}" ]] && echo true || echo false)" \
+  --parameter-overrides "BrowserImageUri=${IMAGE}" "Monitoring=$([[ "${MONITORING:-1}" == 0 ]] && echo false || echo true)" \
   "SecretsKeyArn=${KEY_ARN}" "WalBucket=${WAL_BUCKET}" "$@"
