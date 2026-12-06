@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "WalBucket", "Effect": "Allow",
+      "Action": ["s3express:CreateBucket", "s3express:DeleteBucket", "s3express:CreateSession",
+                 "s3express:PutLifecycleConfiguration", "s3express:GetLifecycleConfiguration",
+                 "s3express:PutBucketPolicy", "s3express:GetBucketPolicy", "s3express:DeleteBucketPolicy",
+                 "s3express:TagResource", "s3express:UntagResource", "s3express:ListTagsForResource"],
+      "Resource": "arn:aws:s3express:*:*:bucket/obs-wal-*" },
+    { "Sid": "ListWalBuckets", "Effect": "Allow", "Action": "s3express:ListAllMyDirectoryBuckets", "Resource": "*" }
+  ]
+}

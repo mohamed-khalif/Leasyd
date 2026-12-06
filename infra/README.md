@@ -655,3 +655,30 @@ infra/deploy-phaseT2.sh      # /v1/app/alerts routes
 infra/deploy-phaseT5.sh      # deleting a tenant removes its alert settings and topics
 infra/deploy-phaseW1.sh      # the Alerts pages
 ```
+
+## Ingest on the Rust engine: the write-ahead log
+
+The ingest of github.com/mohamed-khalif/leasyd-engine (its `docs/INGEST.md`) answers as
+`services/ingest/ingest.py` does, but writes each request's records to an S3 Express One Zone
+bucket (the write-ahead log) instead of the tenant's Firehose stream; `obs-wal-merger` joins them
+into the same `_incoming/` files Firehose writes (30 s or 64 MB), so the fast lane and compaction
+are unchanged. Alerts and synthetics still put on the tenant streams.
+
+Once, with admin credentials (the boundary gains `s3express:CreateSession` on `obs-wal-*`, and
+`obs-deployer` may manage that bucket):
+
+```bash
+AWS_PROFILE=<admin> aws cloudformation deploy --stack-name obs-phase0 \
+  --template-file infra/phase0-foundation.yaml --capabilities CAPABILITY_NAMED_IAM
+AWS_PROFILE=<admin> aws iam put-user-policy --user-name obs-deployer --policy-name obs-deployer-wal \
+  --policy-document file://infra/iam/deployer-wal.json
+```
+
+Then (ENGINE_BIN: the engine's arm64 binaries `ingest` and `wal-merger`):
+
+```bash
+ENGINE_BIN=<dir> infra/deploy-wal.sh                 # bucket, merger, obs-ingest-rust (tests)
+ENGINE=rust ENGINE_BIN=<dir> infra/deploy-phaseT2.sh # obs-ingest on Rust
+infra/deploy-phaseT2.sh                              # back to Python (Firehose)
+ENGINE_BIN=<dir> infra/deploy-wal.sh --parameter-overrides TestIngest=false   # drop the test function
+```

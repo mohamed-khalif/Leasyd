@@ -110,6 +110,12 @@ Resources:
               - firehose:PutRecord
               - firehose:PutRecordBatch
             Resource: !Sub "arn:aws:firehose:${AWS::Region}:${AWS::AccountId}:deliverystream/obs-t-*"
+          # The write-ahead log (infra/wal.yaml): an S3 Express One Zone bucket. Its object actions
+          # all go through a session (CreateSession); ingest writes, the merger reads and deletes.
+          - Sid: WriteAheadLog
+            Effect: Allow
+            Action: s3express:CreateSession
+            Resource: !Sub "arn:aws:s3express:${AWS::Region}:${AWS::AccountId}:bucket/obs-wal-*"
           # Tenant operations (T5, obs-tenant-admin): API keys, per-tenant
           # ingest streams and the role they deliver with.
           - Sid: TenantAdmin

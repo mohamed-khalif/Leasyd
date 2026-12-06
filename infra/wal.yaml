@@ -1,0 +1,196 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  The write-ahead log for ingest on the Rust engine (github.com/mohamed-khalif/leasyd-engine,
+  docs/INGEST.md): an S3 Express One Zone bucket where the ingest writes each request's records,
+  and obs-wal-merger, which every few seconds joins a tenant's objects into the same
+  _incoming/tenant=<T>/<signal>/dt=/hour=/ files Firehose writes today, so the fast lane and
+  compaction are unchanged. obs-ingest-rust is the Rust ingest on its own (not behind the API), to
+  test the path before obs-ingest switches (infra/deploy-phaseT2.sh with ENGINE=rust).
+  Deploy with infra/deploy-wal.sh.
+
+Parameters:
+  WalZone:
+    Type: String
+    Default: use1-az4
+    Description: Availability Zone ID of the S3 Express bucket (one that offers S3 Express in the region).
+  MergerState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+  BufferSeconds:
+    Type: Number
+    Default: 30
+    Description: How long the merger waits for more of a tenant's data before writing a file, when the
+      tenant has no buffer_seconds of its own (as the Firehose streams).
+  TestIngest:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Keep obs-ingest-rust (the Rust ingest outside the API, for tests).
+
+Conditions:
+  WithTestIngest: !Equals [!Ref TestIngest, "true"]
+
+Resources:
+  WalBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: !Sub "obs-wal-${AWS::AccountId}--${WalZone}--x-s3"
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !Ref WalZone
+      # The merger deletes what it merges within about a minute; this only catches what a broken
+      # merger leaves behind.
+      LifecycleConfiguration:
+        Rules:
+          - Id: leftovers
+            Status: Enabled
+            ExpirationInDays: 7
+
+  # ---------- Merger ----------
+
+  MergerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: obs-wal-merger
+      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/obs-boundary"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: merge-wal
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3express:CreateSession
+                Resource: !GetAtt WalBucket.Arn
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}/_incoming/*"
+              - Effect: Allow   # each tenant's buffer_seconds
+                Action: dynamodb:GetItem
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/obs-tenants"
+      Tags:
+        - { Key: project, Value: obs }
+        - { Key: phase, Value: wal }
+
+  MergerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/obs-wal-merger
+      RetentionInDays: 14
+
+  MergerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: MergerLogGroup
+    Properties:
+      FunctionName: obs-wal-merger
+      Description: The write-ahead log -> _incoming/ files, as Firehose writes them
+      Runtime: provided.al2023
+      Architectures: [arm64]
+      Handler: bootstrap
+      Code: ../build/engine/wal-merger
+      Role: !GetAtt MergerRole.Arn
+      MemorySize: 1024
+      Timeout: 60
+      ReservedConcurrentExecutions: 1   # one at a time: two would merge the same objects
+      Environment:
+        Variables:
+          WAL_BUCKET: !Ref WalBucket
+          DATA_BUCKET: !Sub "obs-data-${AWS::AccountId}-${AWS::Region}"
+          TENANTS_TABLE: obs-tenants
+          BUFFER_SECONDS: !Ref BufferSeconds
+          MERGE_POLL_S: "5"
+      Tags:
+        - { Key: project, Value: obs }
+        - { Key: phase, Value: wal }
+
+  MergerSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: obs-wal-merger
+      Description: Runs the WAL merger every minute (it polls every few seconds while it runs)
+      ScheduleExpression: rate(1 minute)
+      State: !Ref MergerState
+      Targets:
+        - Id: merger
+          Arn: !GetAtt MergerFunction.Arn
+          RetryPolicy: { MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 60 }
+
+  MergerPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MergerFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt MergerSchedule.Arn
+
+  # ---------- The Rust ingest on its own (tests) ----------
+
+  TestIngestRole:
+    Type: AWS::IAM::Role
+    Condition: WithTestIngest
+    Properties:
+      RoleName: obs-ingest-rust
+      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/obs-boundary"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: write-wal
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3express:CreateSession
+                Resource: !GetAtt WalBucket.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/obs-tenants"
+      Tags:
+        - { Key: project, Value: obs }
+        - { Key: phase, Value: wal }
+
+  TestIngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: WithTestIngest
+    Properties:
+      LogGroupName: /aws/lambda/obs-ingest-rust
+      RetentionInDays: 7
+
+  TestIngestFunction:
+    Type: AWS::Lambda::Function
+    Condition: WithTestIngest
+    DependsOn: TestIngestLogGroup
+    Properties:
+      FunctionName: obs-ingest-rust
+      Description: The Rust ingest outside the API (tests); invoked with API Gateway events
+      Runtime: provided.al2023
+      Architectures: [arm64]
+      Handler: bootstrap
+      Code: ../build/engine/ingest
+      Role: !GetAtt TestIngestRole.Arn
+      MemorySize: 1024
+      Timeout: 28
+      Environment:
+        Variables:
+          WAL_BUCKET: !Ref WalBucket
+          TENANTS_TABLE: obs-tenants
+          RECORD_COMPRESSION: gzip
+      Tags:
+        - { Key: project, Value: obs }
+        - { Key: phase, Value: wal }
+
+Outputs:
+  WalBucket:
+    Value: !Ref WalBucket
