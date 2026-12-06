@@ -404,6 +404,16 @@ Resources:
                   - s3:GetObject
                   - s3:PutObject
                 Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}/_results/*"
+              # The Rust engine (ENGINE=rust, infra/engine-template.py): answers handed over between its
+              # functions, its per-file result cache and its file indexes, and the index lookup function.
+              - Sid: EngineObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}/_engine/*"
+              - Sid: EngineLookup
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-index-lookup"
               - Sid: ResultCache
                 Effect: Allow
                 Action:

@@ -224,7 +224,7 @@ ph AS (
   FROM metrics WHERE metric_name = '${K8S.phase}'${where(f)} GROUP BY 1, 2)
 SELECT ev.ns AS namespace, ev.pod, ev.first, ev.last, ev.events, ev.message, CAST(ph.phase AS INTEGER) AS phase
 FROM ev LEFT JOIN ph ON ph.ns = ev.ns AND ph.pod = ev.pod
-ORDER BY (ph.phase = 1) DESC, ev.last DESC, ev.ns, ev.pod LIMIT 500`,
+ORDER BY (phase = 1) DESC, ev.last DESC, ev.ns, ev.pod LIMIT 500`,
   };
 }
 

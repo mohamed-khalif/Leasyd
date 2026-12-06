@@ -5,6 +5,7 @@
 #     retention job deletes each tenant's data after 30; this only catches what it missed)
 #   synthetics/ (browser checks' screenshots) expire after 30 days
 #   _results/ (long queries' answers) expire after a day; _ai/ (AI SRE conversations) after 30 days
+#   _engine/ (the Rust engine): results after a day, cache after 7 days, indexes after 35
 #   incomplete multipart uploads are aborted after a day
 # Replaces the bucket's rules (put-bucket-lifecycle-configuration always does). Safe to repeat.
 set -euo pipefail
@@ -22,6 +23,9 @@ cat > "$RULES" <<'JSON'
   {"ID": "synthetics-screenshots", "Status": "Enabled", "Filter": {"Prefix": "synthetics/"}, "Expiration": {"Days": 30}},
   {"ID": "ai-conversations", "Status": "Enabled", "Filter": {"Prefix": "_ai/"}, "Expiration": {"Days": 30}},
   {"ID": "query-results", "Status": "Enabled", "Filter": {"Prefix": "_results/"}, "Expiration": {"Days": 1}},
+  {"ID": "engine-results", "Status": "Enabled", "Filter": {"Prefix": "_engine/results/"}, "Expiration": {"Days": 1}},
+  {"ID": "engine-cache", "Status": "Enabled", "Filter": {"Prefix": "_engine/cache/"}, "Expiration": {"Days": 7}},
+  {"ID": "engine-indexes", "Status": "Enabled", "Filter": {"Prefix": "_engine/index/"}, "Expiration": {"Days": 35}},
   {"ID": "abort-incomplete-uploads", "Status": "Enabled", "Filter": {"Prefix": ""}, "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}
 ]}
 JSON

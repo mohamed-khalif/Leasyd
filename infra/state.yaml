@@ -76,6 +76,20 @@ Resources:
             Status: Enabled
             Prefix: _results/
             ExpirationInDays: 1
+          # The Rust engine's handed-over answers (a day), per-file cache (a week) and file indexes
+          # (as long as the data they describe).
+          - Id: engine-results
+            Status: Enabled
+            Prefix: _engine/results/
+            ExpirationInDays: 1
+          - Id: engine-cache
+            Status: Enabled
+            Prefix: _engine/cache/
+            ExpirationInDays: 7
+          - Id: engine-indexes
+            Status: Enabled
+            Prefix: _engine/index/
+            ExpirationInDays: 35
           - Id: abort-incomplete-uploads
             Status: Enabled
             AbortIncompleteMultipartUpload:
