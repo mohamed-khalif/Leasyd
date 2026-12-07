@@ -1,5 +1,5 @@
 // leasyd.com: small behaviours, each only where its elements exist.
-//  - landing page: the hero's screenshot carousel, the Leasyd AI clip, the tabbed product showcases, the typing MCP card
+//  - landing page: the hero's product tour tabs, the Leasyd AI clip, the typing MCP card
 //  - docs: a Copy button on each code block, and the contents link of the section being read marked as active
 (function () {
   const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -9,27 +9,9 @@
     if (still) { v.removeAttribute("autoplay"); v.pause(); }
   });
 
-  // Hero carousel
-  const show = document.getElementById("showcase");
-  if (show) {
-    const imgs = show.querySelectorAll(".screen img"), dots = show.querySelectorAll(".dots .d"), cap = document.getElementById("caption");
-    let i = 0, timer;
-    const go = (n) => {
-      i = (n + imgs.length) % imgs.length;
-      imgs.forEach((im, k) => { im.classList.toggle("on", k === i); if (k === i) im.loading = "eager"; });
-      dots.forEach((d, k) => d.classList.toggle("on", k === i));
-      cap.textContent = imgs[i].dataset.caption || "";
-    };
-    const auto = () => { clearInterval(timer); if (!still) timer = setInterval(() => go(i + 1), 4500); };
-    dots.forEach((d, k) => d.addEventListener("click", () => { go(k); auto(); }));
-    document.getElementById("prev").addEventListener("click", () => { go(i - 1); auto(); });
-    document.getElementById("next").addEventListener("click", () => { go(i + 1); auto(); });
-    auto();
-  }
-
-  // Tabbed showcases: a tab shows its screenshot (click, or arrow keys / Home / End between tabs, as ARIA tabs do)
-  document.querySelectorAll(".tabshow").forEach((box) => {
-    const tabs = [...box.querySelectorAll('[role="tab"]')], imgs = box.querySelectorAll(".stage-screen img"), panel = box.querySelector('[role="tabpanel"]');
+  // Tabs that switch screenshots (the hero's product tour): click, or arrow keys / Home / End between tabs, as ARIA tabs do
+  document.querySelectorAll("[data-tabs]").forEach((box) => {
+    const tabs = [...box.querySelectorAll('[role="tab"]')], imgs = box.querySelectorAll(".panes img"), panel = box.querySelector('[role="tabpanel"]');
     const pick = (n, focus) => {
       tabs.forEach((t, k) => { t.setAttribute("aria-selected", String(k === n)); t.tabIndex = k === n ? 0 : -1; });
       imgs.forEach((im, k) => { im.classList.toggle("on", k === n); if (k === n) im.loading = "eager"; });
@@ -39,7 +21,7 @@
     tabs.forEach((t, k) => {
       t.addEventListener("click", () => pick(k, false));
       t.addEventListener("keydown", (e) => {
-        const to = { ArrowDown: k + 1, ArrowRight: k + 1, ArrowUp: k - 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
+        const to = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
         if (to === undefined) return;
         e.preventDefault();
         pick((to + tabs.length) % tabs.length, true);

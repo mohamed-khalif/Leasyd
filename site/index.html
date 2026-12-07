@@ -32,133 +32,120 @@
 </header>
 <div class="wrap">
 
-  <header class="hero2">
-    <div>
-      <h1>The AI SRE observability stack</h1>
-      <p class="lede">Logs, traces, metrics and uptime in one place, with an AI SRE on call. Predictable pricing per record. Real people answering support.</p>
-      <div class="demo-links">
-        <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
-        <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
-      </div>
-      <p class="hero-note">7 days free, every feature, no card needed. Moving from another tool? We'll help you point your OpenTelemetry setup at Leasyd: <a href="mailto:support@leasyd.com">talk to us</a>.</p>
+  <section class="hero3" aria-labelledby="hero-h">
+    <h1 id="hero-h">The AI SRE observability stack</h1>
+    <p class="lede">Logs, traces, metrics and uptime in one place, with an AI SRE on call. Predictable pricing per record. Real people answering support.</p>
+    <div class="demo-links">
+      <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
+      <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
     </div>
-    <div class="showcase" id="showcase">
-      <div class="frames">
-        <div class="win"><div class="screen"><img src="/img/shot-home.webp" alt="Leasyd Overview" data-caption="Overview" class="on"><img src="/img/shot-traces.webp" alt="Leasyd Trace explorer" data-caption="Trace explorer" loading="lazy"><img src="/img/shot-trace.webp" alt="Leasyd Trace view" data-caption="Trace view" loading="lazy"><img src="/img/shot-logs.webp" alt="Leasyd Log management" data-caption="Log management" loading="lazy"><img src="/img/shot-ai.webp" alt="Leasyd Leasyd AI" data-caption="Leasyd AI" loading="lazy"><img src="/img/shot-dash.webp" alt="Leasyd Dashboards" data-caption="Dashboards" loading="lazy"><img src="/img/shot-query.webp" alt="Leasyd Query builder" data-caption="Query builder" loading="lazy"></div></div>
-      </div>
-      <div class="caption" id="caption">Overview</div>
-      <div class="dots"><button class="arrow" id="prev" aria-label="Previous">‹</button><button class="d on" aria-label="Overview"></button><button class="d" aria-label="Trace explorer"></button><button class="d" aria-label="Trace view"></button><button class="d" aria-label="Log management"></button><button class="d" aria-label="Leasyd AI"></button><button class="d" aria-label="Dashboards"></button><button class="d" aria-label="Query builder"></button><button class="arrow" id="next" aria-label="Next">›</button></div>
-    </div>
-  </header>
+    <p class="hero-note">7 days free, every feature, no card needed. Moving from another tool? We'll help you point your OpenTelemetry setup at Leasyd: <a href="mailto:support@leasyd.com">talk to us</a>.</p>
+  </section>
 
-  <div class="marquee" aria-label="Works with"><div class="track"><span>OpenTelemetry</span><span class="m">PromQL</span><span class="m">SQL</span><span>Kubernetes</span><span>AI agents</span><span>MCP</span><span>Java</span><span>Node.js</span><span>Python</span><span>Ruby</span><span>Go</span><span>.NET</span><span>OpenTelemetry</span><span class="m">PromQL</span><span class="m">SQL</span><span>Kubernetes</span><span>AI agents</span><span>MCP</span><span>Java</span><span>Node.js</span><span>Python</span><span>Ruby</span><span>Go</span><span>.NET</span></div></div>
-  <p class="label">Works with the tools you already use</p>
+  <div class="showcase" data-tabs>
+    <div class="pills" role="tablist" aria-label="Product tour"><button class="pt" type="button" role="tab" id="hero-t0" aria-controls="hero-panel" aria-selected="true" tabindex="0">Overview</button><button class="pt" type="button" role="tab" id="hero-t1" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Trace explorer</button><button class="pt" type="button" role="tab" id="hero-t2" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Log management</button><button class="pt" type="button" role="tab" id="hero-t3" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Leasyd AI</button><button class="pt" type="button" role="tab" id="hero-t4" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Dashboards</button></div>
+    <div class="frame" id="hero-panel" role="tabpanel" aria-labelledby="hero-t0"><div class="panes"><img src="/img/shot-home.webp" alt="Leasyd Overview" width="2160" height="1350" class="on"><img src="/img/shot-traces.webp" alt="Leasyd Trace explorer" width="2160" height="1350" loading="lazy"><img src="/img/shot-logs.webp" alt="Leasyd Log management" width="2160" height="1350" loading="lazy"><img src="/img/shot-ai.webp" alt="Leasyd AI" width="2160" height="1350" loading="lazy"><img src="/img/shot-dash.webp" alt="Leasyd Dashboards" width="2160" height="1350" loading="lazy"></div></div>
+  </div>
+
+  <div class="works" aria-labelledby="works-h">
+    <p class="label" id="works-h">Works with the tools you already use</p>
+    <ul><li>OpenTelemetry</li><li>Kubernetes</li><li class="m">PromQL</li><li class="m">SQL</li><li>Java</li><li>Node.js</li><li>Python</li><li>Go</li><li>.NET</li></ul>
+  </div>
 
   <section class="costs" aria-labelledby="cost-h">
-    <div>
+    <div class="phead">
       <h2 id="cost-h">Keep everything, for less</h2>
       <p class="sub">One price per record, no plans, seats or minimums. Keep every trace, or drop the noise as it arrives and pay only the small ingest price for it.</p>
-      <a class="pill" href="/pricing">Explore pricing</a>
+      <a class="more" href="/pricing">Explore pricing <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="panel">
       <div class="stats">
         <div><small>Keep up to</small> <b>2.7x more data</b> <small>with the same budget</small></div>
         <div class="saving"><small>or save up to</small> <b>63%</b> <small>with drop rules</small></div>
       </div>
-    </div>
-    <div class="card">
-      <div class="inner">
+      <div class="bars">
         <div class="cols"><div><b>1 TB</b><span>traces per month</span></div><div><b>1 TB</b><span>logs per month</span></div><div><b>1 TB</b><span>metrics per month</span></div></div>
-        <div class="vs base"><div class="who"><i class="us"></i>Leasyd, all kept</div><div><div class="meter2 dim"><i style="width:100%"></i></div><p>approx. <b>$1,165</b> per month</p></div></div>
-        <div class="vs"><div class="who"><i class="us"></i>Leasyd + drop rules</div><div><div class="meter2"><i style="width:37%"></i></div><p>approx. <b>$430</b> per month</p></div></div>
+        <div class="vs base"><div class="who">Leasyd, all kept</div><div class="meter2"><i style="width:100%"></i></div><p>approx. <b>$1,165</b> per month</p></div>
+        <div class="vs"><div class="who">Leasyd + drop rules</div><div class="meter2"><i style="width:37%"></i></div><p>approx. <b>$430</b> per month</p></div>
       </div>
-      <p class="fine">An estimate only, at list prices. Assumes an average record of 1 kB (1 billion spans, log records or metric data points per TB), kept 30 days. "Drop rules" keeps 30% of each and drops the rest as it arrives (charged for ingest only). Search, dashboards, alerts and every teammate included.</p>
     </div>
+    <p class="fine">An estimate only, at list prices. Assumes an average record of 1 kB (1 billion spans, log records or metric data points per TB), kept 30 days. "Drop rules" keeps 30% of each and drops the rest as it arrives (charged for ingest only). Search, dashboards, alerts and every teammate included.</p>
   </section>
 
   <section class="psec" id="ai" aria-labelledby="ai-h">
     <div class="phead">
       <h2 id="ai-h">AI SRE</h2>
-      <a class="pill" href="/docs#mcp">Explore AI SRE</a>
+      <p class="sub">Ask about your services in plain words. Leasyd AI investigates your logs, traces, metrics and checks, and your own AI tools can do the same through MCP.</p>
+      <a class="more" href="/docs#mcp">Explore AI SRE <span aria-hidden="true">→</span></a>
     </div>
-    <div class="bento ai">
-        <article class="c tall"><div class="vis"><video class="clip" src="/img/ai-sre.webm" poster="/img/ai-sre-poster.png" width="650" height="560" autoplay muted loop playsinline preload="metadata" aria-label="Leasyd AI investigating an outage: from the error rate on the home page to the cause, with the trace behind it"></video></div><div class="txt"><h3>Ask Leasyd AI</h3><p>An AI SRE that investigates your data and answers with the evidence: the numbers, the error messages and the trace behind them.</p></div></article>
-        <article class="c"><div class="vis"><div class="chat"><div class="hi"><b>✳</b>What's broken right now?</div><div class="box"><div class="typed" data-lines="Why did checkout errors spike in the last hour?|Which services got slower since yesterday's deploy?|Show me the trace behind the payment timeouts"></div><div class="tools"><span>＋</span><span>leasyd · 9 tools</span><button class="go" tabindex="-1" aria-hidden="true">↑</button></div></div><div class="chips2"><span>list_services</span><span>search_logs</span><span>get_trace</span><span>query_promql</span></div></div></div><div class="txt"><h3>Robust MCP server</h3><p>Connect Claude, Cursor or VS Code to your logs, metrics, traces, checks and alerts with Leasyd's read-only MCP server.</p></div></article>
-        <article class="c"><div class="vis"><img src="/img/card-home.webp" alt="The Leasyd home page with services, errors and volume" loading="lazy"></div><div class="txt"><h3>Live insights</h3><p>What changed in the last 30 minutes against the period before, with one click to investigate.</p></div></article>
+    <div class="bento top">
+      <article class="c hero"><div class="txt"><h3>Ask Leasyd AI</h3><p>An AI SRE that investigates your data and answers with the evidence: the numbers, the error messages and the trace behind them.</p></div><div class="vis"><video class="clip" src="/img/ai-sre.webm" poster="/img/ai-sre-poster.png" width="650" height="560" autoplay muted loop playsinline preload="metadata" aria-label="Leasyd AI investigating an outage: from the error rate on the home page to the cause, with the trace behind it"></video></div></article>
+      <article class="c "><div class="txt"><h3>Robust MCP server</h3><p>Connect Claude, Cursor or VS Code to your logs, metrics, traces, checks and alerts with Leasyd's read-only MCP server.</p></div><div class="vis"><div class="chat"><div class="hi"><b>✳</b>What's broken right now?</div><div class="box"><div class="typed" data-lines="Why did checkout errors spike in the last hour?|Which services got slower since yesterday's deploy?|Show me the trace behind the payment timeouts"></div><div class="tools"><span>＋</span><span>leasyd · 9 tools</span><button class="go" tabindex="-1" aria-hidden="true">↑</button></div></div><div class="chips2"><span>list_services</span><span>search_logs</span><span>get_trace</span><span>query_promql</span></div></div></div></article>
+      <article class="c "><div class="txt"><h3>Live insights</h3><p>What changed in the last 30 minutes against the period before, with one click to investigate.</p></div><div class="vis"><div class="shot"><img src="/img/card-home.webp" style="--x:102px" alt="The Leasyd home page with services, errors and volume" width="1000" height="320" loading="lazy"></div></div></article>
     </div>
-    <div class="feat"><span>Read-only by design</span><span>Never trains on your data</span><span>Answers link to traces</span></div>
+    <ul class="facts"><li>Read-only by design</li><li>Never trains on your data</li><li>Answers link to traces</li></ul>
   </section>
 
   <section class="psec" id="tracing" aria-labelledby="tracing-h">
     <div class="phead">
       <h2 id="tracing-h">Tracing</h2>
-      <a class="pill" href="/docs#explore">Explore tracing</a>
+      <p class="sub">Every request, across every service, kept whole: OpenTelemetry native, with no sampling and 30 days of history.</p>
+      <a class="more" href="/docs#explore">Explore tracing <span aria-hidden="true">→</span></a>
     </div>
-    <div class="tabshow">
-      <div class="tablist" role="tablist" aria-labelledby="tracing-h">
-        <button class="tab" type="button" role="tab" id="tracing-t0" aria-controls="tracing-stage" aria-selected="true" tabindex="0"><h3>Every span of every request</h3><p>Follow a request through every service in one waterfall, with its logs, attributes and exceptions side by side.</p></button>
-        <button class="tab" type="button" role="tab" id="tracing-t1" aria-controls="tracing-stage" aria-selected="false" tabindex="-1"><h3>Outliers at a glance</h3><p>A heat map of span durations: slow and failing requests stand out in red, so you start where it hurts.</p></button>
-        <button class="tab" type="button" role="tab" id="tracing-t2" aria-controls="tracing-stage" aria-selected="false" tabindex="-1"><h3>SQL over raw spans</h3><p>When you need an exact answer: read-only SQL over your logs, spans and metrics.</p></button>
-      </div>
-      <div class="stage" id="tracing-stage" role="tabpanel" aria-labelledby="tracing-t0"><div class="stage-frame"><div class="stage-screen"><img src="/img/card-trace.webp" alt="A trace waterfall across services with the span panel" loading="lazy" class="on"><img src="/img/card-outliers.webp" alt="A heat map of span durations with outliers in red" loading="lazy"><img src="/img/card-sql.webp" alt="Read-only SQL over spans" loading="lazy"></div></div></div>
+    <div class="bento top">
+      <article class="c hero"><div class="txt"><h3>Every span of every request</h3><p>Follow a request through every service in one waterfall, with its logs, attributes and exceptions side by side.</p></div><div class="vis"><div class="shot"><img src="/img/card-trace.webp" style="--x:102px" alt="A trace waterfall across services with the span panel" width="800" height="420" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>Outliers at a glance</h3><p>A heat map of span durations: slow and failing requests stand out in red, so you start where it hurts.</p></div><div class="vis"><div class="shot"><img src="/img/card-outliers.webp" style="--x:115px" alt="A heat map of span durations with outliers in red" width="900" height="260" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>SQL over raw spans</h3><p>When you need an exact answer: read-only SQL over your logs, spans and metrics.</p></div><div class="vis"><div class="shot"><img src="/img/card-sql.webp" style="--x:102px" alt="Read-only SQL over spans" width="800" height="340" loading="lazy"></div></div></article>
     </div>
-    <div class="feat"><span>OpenTelemetry native</span><span>No sampling required</span><span>30 days of history</span></div>
+    <ul class="facts"><li>OpenTelemetry native</li><li>No sampling required</li><li>30 days of history</li></ul>
   </section>
 
   <section class="psec" id="uptime" aria-labelledby="uptime-h">
     <div class="phead">
       <h2 id="uptime-h">Uptime monitoring</h2>
-      <a class="pill" href="/docs#checks">Explore uptime monitoring</a>
+      <p class="sub">Know before your users do: checks from single requests to multi-step logins, with SLOs and alerts next to your traces.</p>
+      <a class="more" href="/docs#checks">Explore uptime monitoring <span aria-hidden="true">→</span></a>
     </div>
-    <div class="tabshow flip">
-      <div class="tablist" role="tablist" aria-labelledby="uptime-h">
-        <button class="tab" type="button" role="tab" id="uptime-t0" aria-controls="uptime-stage" aria-selected="true" tabindex="0"><h3>HTTP and browser checks</h3><p>Check APIs and pages every minute, from single requests to multi-step logins in a real Chrome browser.</p></button>
-        <button class="tab" type="button" role="tab" id="uptime-t1" aria-controls="uptime-stage" aria-selected="false" tabindex="-1"><h3>SLOs and error budgets</h3><p>Track objectives such as 99.9% under 300 ms, and see how much of the budget is left.</p></button>
-        <button class="tab" type="button" role="tab" id="uptime-t2" aria-controls="uptime-stage" aria-selected="false" tabindex="-1"><h3>Alerts where you work</h3><p>Email, Slack or webhook when a check fails or a query crosses a threshold. Maintenance windows keep planned work quiet.</p></button>
-      </div>
-      <div class="stage" id="uptime-stage" role="tabpanel" aria-labelledby="uptime-t0"><div class="stage-frame"><div class="stage-screen"><img src="/img/card-synth.webp" alt="Synthetic checks with uptime and response times" loading="lazy" class="on"><img src="/img/card-slos.webp" alt="Service level objectives with error budgets" loading="lazy"><img src="/img/card-alerts.webp" alt="Alert rules firing and resolved" loading="lazy"></div></div></div>
+    <div class="bento top">
+      <article class="c hero short"><div class="txt"><h3>HTTP and browser checks</h3><p>Check APIs and pages every minute, from single requests to multi-step logins in a real Chrome browser.</p></div><div class="vis"><div class="shot"><img src="/img/card-synth.webp" style="--x:102px" alt="Synthetic checks with uptime and response times" width="900" height="240" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>SLOs and error budgets</h3><p>Track objectives such as 99.9% under 300 ms, and see how much of the budget is left.</p></div><div class="vis"><div class="shot"><img src="/img/card-slos.webp" style="--x:102px" alt="Service level objectives with error budgets" width="950" height="190" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>Alerts where you work</h3><p>Email, Slack or webhook when a check fails or a query crosses a threshold. Maintenance windows keep planned work quiet.</p></div><div class="vis"><div class="shot"><img src="/img/card-alerts.webp" style="--x:102px" alt="Alert rules firing and resolved" width="950" height="180" loading="lazy"></div></div></article>
     </div>
-    <div class="feat"><span>1 to 60 minute checks</span><span>Encrypted secrets</span><span>Screenshots of every step</span></div>
+    <ul class="facts"><li>1 to 60 minute checks</li><li>Encrypted secrets</li><li>Screenshots of every step</li></ul>
   </section>
 
   <section class="psec" id="logs" aria-labelledby="logs-h">
     <div class="phead">
       <h2 id="logs-h">Log management</h2>
-      <a class="pill" href="/docs#explore">Explore log management</a>
+      <p class="sub">Search 30 days of logs in seconds, and drop the noise as it arrives so you never pay to store it.</p>
+      <a class="more" href="/docs#explore">Explore log management <span aria-hidden="true">→</span></a>
     </div>
-    <div class="bento logs">
-        <article class="c wide"><div class="vis"><img src="/img/card-logs.webp" alt="The log explorer with counts by severity" loading="lazy"></div><div class="txt"><h3>Search every log line</h3><p>30 days of logs, searchable in seconds by service, severity, text or any attribute, one click from the request that wrote them.</p></div></article>
-        <article class="c"><div class="vis"><div class="chat"><div class="box rules"><div class="row"><b>Debug logs</b><span class="zero">keep 0%</span></div><div class="q">severity_number &lt; 9</div><div class="row"><b>Health checks</b><span class="zero">keep 0%</span></div><div class="q">name = GET /healthz</div><div class="row"><b>Fast, successful spans</b><span class="some">keep 10%</span></div><div class="q">duration_ns &lt; 50000000</div><div class="preview">Preview: 62% of the last 24 hours matched</div></div></div></div><div class="txt"><h3>Drop rules</h3><p>Discard debug logs and health checks as they arrive: dropped data costs the ingest price only, never storage.</p></div></article>
+    <div class="bento split">
+      <article class="c big"><div class="txt"><h3>Search every log line</h3><p>30 days of logs, searchable in seconds by service, severity, text or any attribute, one click from the request that wrote them.</p></div><div class="vis"><div class="shot"><img src="/img/card-logs.webp" style="--x:127px" alt="The log explorer with counts by severity" width="820" height="400" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>Drop rules</h3><p>Discard debug logs and health checks as they arrive: dropped data costs the ingest price only, never storage.</p></div><div class="vis"><div class="chat"><div class="box rules"><div class="row"><b>Debug logs</b><span class="zero">keep 0%</span></div><div class="q">severity_number &lt; 9</div><div class="row"><b>Health checks</b><span class="zero">keep 0%</span></div><div class="q">name = GET /healthz</div><div class="row"><b>Fast, successful spans</b><span class="some">keep 10%</span></div><div class="q">duration_ns &lt; 50000000</div><div class="preview">Preview: 62% of the last 24 hours matched</div></div></div></div></article>
     </div>
-    <div class="feat"><span>Groups and patterns</span><span>Jump to the trace</span><span>PromQL over log counts</span></div>
+    <ul class="facts"><li>Groups and patterns</li><li>Jump to the trace</li><li>PromQL over log counts</li></ul>
   </section>
 
   <section class="psec" id="metrics" aria-labelledby="metrics-h">
     <div class="phead">
       <h2 id="metrics-h">Metrics &amp; dashboards</h2>
-      <a class="pill" href="/docs#dashboards">Explore dashboards</a>
+      <p class="sub">Dashboards for your services and infrastructure from the first minute, with a Prometheus-compatible API underneath.</p>
+      <a class="more" href="/docs#dashboards">Explore dashboards <span aria-hidden="true">→</span></a>
     </div>
-    <div class="tabshow">
-      <div class="tablist" role="tablist" aria-labelledby="metrics-h">
-        <button class="tab" type="button" role="tab" id="metrics-t0" aria-controls="metrics-stage" aria-selected="true" tabindex="0"><h3>Dashboards out of the box</h3><p>Built-in dashboards for services, JVM, Node.js, Python, Ruby, hosts, Kubernetes and NVIDIA GPUs; build your own panel by panel.</p></button>
-        <button class="tab" type="button" role="tab" id="metrics-t1" aria-controls="metrics-stage" aria-selected="false" tabindex="-1"><h3>Query builder and PromQL</h3><p>Build a query with clicks or write PromQL, with percentiles from your histograms.</p></button>
-      </div>
-      <div class="stage" id="metrics-stage" role="tabpanel" aria-labelledby="metrics-t0"><div class="stage-frame"><div class="stage-screen"><img src="/img/card-dash.webp" alt="The built-in service overview dashboard" loading="lazy" class="on"><img src="/img/card-query.webp" alt="The query builder with a chart of request rates" loading="lazy"></div></div></div>
+    <div class="bento split flip">
+      <article class="c big"><div class="txt"><h3>Dashboards out of the box</h3><p>Built-in dashboards for services, JVM, Node.js, Python, Ruby, hosts, Kubernetes and NVIDIA GPUs; build your own panel by panel.</p></div><div class="vis"><div class="shot"><img src="/img/card-dash.webp" style="--x:8px" alt="The built-in service overview dashboard" width="920" height="560" loading="lazy"></div></div></article>
+      <article class="c "><div class="txt"><h3>Query builder and PromQL</h3><p>Build a query with clicks or write PromQL, with percentiles from your histograms.</p></div><div class="vis"><div class="shot"><img src="/img/card-query.webp" style="--x:102px" alt="The query builder with a chart of request rates" width="950" height="420" loading="lazy"></div></div></article>
     </div>
-    <div class="feat"><span>Prometheus-compatible API</span><span>AI agents</span><span>Shareable dashboards</span></div>
+    <ul class="facts"><li>Prometheus-compatible API</li><li>AI agents</li><li>Shareable dashboards</li></ul>
   </section>
 
-  <section class="cta2" aria-labelledby="cta-h">
-    <div>
-      <h2 id="cta-h">Find the cause, not just the symptom</h2>
-      <p class="sub">Start a 7-day free trial on your own data, or book a demo and we'll walk you through it on your own systems.</p>
-      <div class="demo-links">
-        <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
-        <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
-      </div>
-    </div>
-    <div class="constel" aria-hidden="true">
-      <svg viewBox="0 0 500 260" preserveAspectRatio="none"><path d="M40 200 L140 120 L230 160 L330 70 L420 110 L470 40" stroke="#2c2c48" fill="none"/><path d="M140 120 L180 40 L330 70" stroke="#2c2c48" fill="none"/><path d="M230 160 L300 230 L420 110" stroke="#2c2c48" fill="none"/></svg>
-      <i class="g" style="left:8%;top:77%"></i><i class="v" style="left:28%;top:46%"></i><i style="left:46%;top:61%"></i><i class="g" style="left:66%;top:27%;animation-delay:-1s"></i>
-      <i class="v" style="left:84%;top:42%;animation-delay:-2s"></i><i class="g" style="left:94%;top:15%"></i><i class="v" style="left:36%;top:15%;animation-delay:-1.5s"></i><i class="g" style="left:60%;top:88%"></i>
+  <section class="cta3" aria-labelledby="cta-h">
+    <h2 id="cta-h">Find the cause, not just the symptom</h2>
+    <p class="sub">Start a 7-day free trial on your own data, or book a demo and we'll walk you through it on your own systems.</p>
+    <div class="demo-links">
+      <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
+      <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
     </div>
   </section>
 
