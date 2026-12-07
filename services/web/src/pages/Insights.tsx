@@ -139,46 +139,57 @@ export function Insights({ ctx }: { ctx: Ctx }) {
 }
 
 const STEPS = [
-  { id: "connect", title: "Connect OpenTelemetry and your first service", go: "/start",
+  { id: "connect", title: "Connect OpenTelemetry and your first service", go: "/start", cta: "Connect a source",
     text: "Point a server, an app or a Kubernetes cluster at Leasyd. It takes about five minutes." },
-  { id: "explore", title: "Explore live traces and logs", go: "/traces",
+  { id: "explore", title: "Explore live traces and logs", go: "/traces", cta: "Open traces",
     text: "Follow a request through every service, then jump to the logs it wrote." },
-  { id: "check", title: "Create an uptime check or alert", go: "/synthetics",
+  { id: "check", title: "Create an uptime check or alert", go: "/synthetics", cta: "Create a check",
     text: "Check an API or a page every minute, and hear about it by email, Slack or webhook when it fails." },
-  { id: "mcp", title: "Connect AI SRE via MCP", go: "/settings/ai-tools",
+  { id: "mcp", title: "Connect AI SRE via MCP", go: "/settings/ai-tools", cta: "Connect an AI tool",
     text: "Ask Claude, Cursor or VS Code about your logs, traces and metrics with Leasyd's read-only MCP server." },
 ] as const;
 const seenKey = (id: string) => `leasyd.onboard.${id}`;
 const seen = (id: string) => { try { return localStorage.getItem(seenKey(id)) === "1"; } catch { return false; } };
 
-/** Home with no data yet: the first steps, ticked as they are done (data arrived, a check exists, or the step was opened). */
+/** Home with no data yet: the first steps, one open at a time (the first not done), each ticked once it is done
+ * (data arrived, a check exists, or the step was opened). */
 export function GetStarted(p: { ctx: Ctx; hasChecks: boolean; showGrid: boolean; onShowGrid: () => void }) {
   const done = (id: string) => (id === "check" && p.hasChecks) || seen(id);
-  const open = (id: string, go: string) => { try { localStorage.setItem(seenKey(id), "1"); } catch { /* ignore */ } p.ctx.go(go); };
-  const count = STEPS.filter((st) => done(st.id)).length;
+  const first = Math.max(0, STEPS.findIndex((st) => !done(st.id)));
+  const [open, setOpen] = useState(first);
+  const go = (id: string, to: string) => { try { localStorage.setItem(seenKey(id), "1"); } catch { /* ignore */ } p.ctx.go(to); };
+  const left = STEPS.filter((st) => !done(st.id)).length;
+  const R = 7, C = 2 * Math.PI * R, frac = (STEPS.length - left) / STEPS.length;
   return (
     <section className="onboard" aria-labelledby="onboard-h">
       <div className="onboard-head">
-        <div>
-          <h2 id="onboard-h">Get started with Leasyd</h2>
-          <p className="muted">No data has arrived in this time range yet. These steps get you from nothing to your first answer.</p>
-        </div>
-        <div className="onboard-progress" aria-label={`${count} of ${STEPS.length} steps done`}>
-          <span className="mono">{count}/{STEPS.length}</span>
-          <span className="onboard-meter"><i style={{ width: `${(count / STEPS.length) * 100}%` }} /></span>
+        <h2 id="onboard-h">Get started with Leasyd</h2>
+        <div className="onboard-progress">
+          <svg className="onboard-ring" viewBox="0 0 18 18" aria-hidden="true">
+            <circle className="track" cx="9" cy="9" r={R} /><circle className="fill" cx="9" cy="9" r={R} strokeDasharray={`${C * frac} ${C}`} />
+          </svg>
+          <span><b>{left}</b> out of <b>{STEPS.length}</b> steps left</span>
         </div>
       </div>
       <ol className="onboard-steps">
         {STEPS.map((st, i) => {
-          const ok = done(st.id);
+          const ok = done(st.id), status = <span className="onboard-status" aria-hidden="true">{ok ? "✓" : ""}</span>;
           return (
-            <li key={st.id} className={ok ? "done" : undefined}>
-              <button type="button" onClick={() => open(st.id, st.go)}>
-                <span className="onboard-num" aria-hidden="true">{ok ? "✓" : i + 1}</span>
-                <span className="onboard-text"><b>{st.title}</b><span className="muted">{st.text}</span></span>
-                {ok && <span className="sr-only">(done)</span>}
-                <span className="onboard-go" aria-hidden="true">→</span>
-              </button>
+            <li key={st.id} className={[ok && "done", i === open && "open"].filter(Boolean).join(" ") || undefined}>
+              {i === open ? (
+                <div className="onboard-open">
+                  {status}
+                  <div>
+                    <h3>{st.title}{ok && <span className="sr-only"> (done)</span>}</h3>
+                    <p>{st.text}</p>
+                    <button type="button" className="btn onboard-cta" onClick={() => go(st.id, st.go)}>{st.cta}</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="onboard-row" onClick={() => setOpen(i)} aria-expanded={false}>
+                  {status}<span>{st.title}{ok && <span className="sr-only"> (done)</span>}</span><span className="onboard-chev" aria-hidden="true">›</span>
+                </button>
+              )}
             </li>
           );
         })}

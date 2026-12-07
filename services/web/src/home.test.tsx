@@ -24,7 +24,9 @@ test("lists the four first steps, none done on a new account", async () => {
   assert.match(steps[0].textContent ?? "", /Connect OpenTelemetry/);
   assert.match(steps[3].textContent ?? "", /MCP/);
   assert.equal(view.container.querySelectorAll("li.done").length, 0);
-  assert.match(view.container.querySelector(".onboard-progress")?.textContent ?? "", /0\/4/);
+  assert.match(view.container.querySelector(".onboard-progress")?.textContent ?? "", /4 out of 4 steps left/);
+  assert.equal(view.container.querySelectorAll("li.open").length, 1, "one step open at a time");
+  assert.match(view.container.querySelector("li.open")?.textContent ?? "", /Connect OpenTelemetry/);
   await view.unmount();
 });
 
@@ -33,13 +35,19 @@ test("an existing check ticks the uptime step", async () => {
   const done = [...view.container.querySelectorAll("li.done")].map((l) => l.textContent ?? "");
   assert.equal(done.length, 1);
   assert.match(done[0], /uptime check/);
+  assert.match(view.container.querySelector(".onboard-progress")?.textContent ?? "", /3 out of 4 steps left/);
   await view.unmount();
 });
 
-test("opening a step goes to its page and remembers it", async () => {
+test("a closed step opens in place; its button goes to its page and remembers it", async () => {
   const { view, went } = await setup();
-  const btn = view.container.querySelectorAll<HTMLButtonElement>(".onboard-steps button")[3];
-  await act(async () => { btn.click(); });
+  const row = view.container.querySelectorAll<HTMLButtonElement>(".onboard-row")[2];   // the 4th step (1st is open)
+  assert.match(row.textContent ?? "", /MCP/);
+  await act(async () => { row.click(); });
+  assert.deepEqual(went, [], "opening a step doesn't navigate");
+  assert.match(view.container.querySelector("li.open")?.textContent ?? "", /MCP/);
+  const cta = view.container.querySelector<HTMLButtonElement>("li.open .onboard-cta")!;
+  await act(async () => { cta.click(); });
   assert.deepEqual(went, ["/settings/ai-tools"]);
   assert.equal(localStorage.getItem("leasyd.onboard.mcp"), "1");
   await view.unmount();

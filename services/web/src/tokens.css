@@ -62,8 +62,8 @@
   --fill-debug: var(--sev-debug);
 
   /* brand */
-  --logo-1: #8f90fb;
-  --logo-2: #5354e8;
+  --logo-mark: #939db8;          /* the pulse mark: grey-blue, like the rest of the chrome */
+  --logo-text: #eeeeef;          /* the wordmark */
 
   /* shape */
   --radius-xs: 2px;
@@ -124,6 +124,8 @@
   --series-9: #7b5cd6;
   --series-10: #4f8a2a;
   --chart-grid: #edf1f6;
+  --logo-mark: #64748b;
+  --logo-text: #0f172a;
   --fill-error: #d9534f;           /* lighter than the text colours, still 3:1 on white */
   --fill-warn: #b37d00;
   --fill-info: #4f86dd;
