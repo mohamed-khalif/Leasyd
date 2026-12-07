@@ -71,13 +71,13 @@ export function TimeSeries(props: { series: Series[]; range: Range; height?: num
           {ticksY.map((v) => (
             <g key={v}>
               <line x1={padL} x2={w - padR} y1={Y(v)} y2={Y(v)} stroke="var(--chart-grid)" strokeDasharray={v ? "2 3" : undefined} />
-              <text x={padL - 6} y={Y(v) + 3} textAnchor="end" fill="var(--text-3)" style={{ font: "10px var(--font-mono)" }}>
+              <text x={padL - 6} y={Y(v) + 3} textAnchor="end" fill="var(--chart-axis)" style={{ font: "10px var(--font-mono)" }}>
                 {fmt(v)}
               </text>
             </g>
           ))}
           {ticksX.map((t) => (
-            <text key={t} x={X(t)} y={h - 6} textAnchor="middle" fill="var(--text-3)" style={{ font: "10px var(--font-mono)" }}>
+            <text key={t} x={X(t)} y={h - 6} textAnchor="middle" fill="var(--chart-axis)" style={{ font: "10px var(--font-mono)" }}>
               {fmtTime(new Date(t).toISOString(), props.range)}
             </text>
           ))}
@@ -92,7 +92,7 @@ export function TimeSeries(props: { series: Series[]; range: Range; height?: num
         {hoverT != null && hover! > padL && hover! < w - padR && (
           <div style={{
             position: "absolute", top: 4, left: Math.min(hover! + 12, w - 190), pointerEvents: "none",
-            background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius)",
+            background: "var(--bg-elevated)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius-md)",
             padding: "6px 9px", font: "11px var(--font-mono)", minWidth: 150, zIndex: 2, boxShadow: "var(--shadow-tip)",
           }}>
             <div className="faint" style={{ marginBottom: 3 }}>{fmtTime(new Date(hoverT).toISOString(), { ...props.range, minutes: 60 })}</div>

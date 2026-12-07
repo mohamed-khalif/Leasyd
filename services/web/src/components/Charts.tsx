@@ -63,11 +63,11 @@ export function StackedBars(p: { bars: Bar[]; keys: StackKey[]; range: Range; bu
           {[0, ymax / 2, ymax].map((v) => (
             <g key={v}>
               <line x1={padL} x2={w - padR} y1={Y(v)} y2={Y(v)} stroke="var(--chart-grid)" strokeDasharray={v ? "2 3" : undefined} />
-              <text x={padL - 6} y={Y(v) + 3} textAnchor="end" fill="var(--text-3)" style={axis}>{fmt(v)}</text>
+              <text x={padL - 6} y={Y(v) + 3} textAnchor="end" fill="var(--chart-axis)" style={axis}>{fmt(v)}</text>
             </g>
           ))}
           {Array.from({ length: nX }, (_, i) => x0 + ((x1 - x0) * (i + 0.5)) / nX).map((t) => (
-            <text key={t} x={X(t)} y={h - 5} textAnchor="middle" fill="var(--text-3)" style={axis}>{fmtTime(new Date(t).toISOString(), p.range)}</text>
+            <text key={t} x={X(t)} y={h - 5} textAnchor="middle" fill="var(--chart-axis)" style={axis}>{fmtTime(new Date(t).toISOString(), p.range)}</text>
           ))}
           {bars.map((b) => {
             let acc = 0;
@@ -141,10 +141,10 @@ export function Heatmap(p: { cells: Cell[]; range: Range; bucketMs: number; heig
     <div ref={ref} style={{ position: "relative" }}>
       <svg width={w} height={h} style={{ display: "block", cursor: p.onCell ? "crosshair" : undefined }} onMouseLeave={() => setHover(null)}>
         {ticks.map((b) => (
-          <text key={b} x={padL - 6} y={Yb(b) + rh / 2 + 3} textAnchor="end" fill="var(--text-3)" style={axis}>{fmtMs(bucketLow(b))}</text>
+          <text key={b} x={padL - 6} y={Yb(b) + rh / 2 + 3} textAnchor="end" fill="var(--chart-axis)" style={axis}>{fmtMs(bucketLow(b))}</text>
         ))}
         {Array.from({ length: 5 }, (_, i) => x0 + ((x1 - x0) * (i + 0.5)) / 5).map((t) => (
-          <text key={t} x={X(t)} y={h - 5} textAnchor="middle" fill="var(--text-3)" style={axis}>{fmtTime(new Date(t).toISOString(), p.range)}</text>
+          <text key={t} x={X(t)} y={h - 5} textAnchor="middle" fill="var(--chart-axis)" style={axis}>{fmtTime(new Date(t).toISOString(), p.range)}</text>
         ))}
         <line x1={padL} x2={w - padR} y1={h - padB} y2={h - padB} stroke="var(--border)" />
         {layer}

@@ -76,7 +76,7 @@ export function Shell(p: Props) {
     <div className="shell">
       <nav className="nav" aria-label="Main">
         <div className="brand"><IconLogo />Leasyd</div>
-        <a href="#/ai" className={`ask-ai${p.path.startsWith("/ai") ? " active" : ""}`}><IconSpark />Ask Leasyd AI</a>
+        <a href="#/ai" className={`ask-ai${p.path.startsWith("/ai") ? " active" : ""}`}><span className="ask-ai-badge"><IconSpark /></span>Ask Leasyd AI</a>
         {link("/start", "Get started", <IconStart />, p.path.startsWith("/start"))}
         {link("/", "Home", <IconDash />, p.path === "/" || p.path === "")}
         <div className="nav-section">Telemetry</div>
@@ -110,13 +110,13 @@ export function Shell(p: Props) {
       </nav>
       <div className="main">
         <header className="topbar">
-          <div className="crumb"><span className="muted">{p.crumb[0]}: </span><b>{p.crumb[1]}</b></div>
+          <div className="crumb"><span className="crumb-up">{p.crumb[0]}</span><span className="crumb-sep" aria-hidden="true">/</span><b>{p.crumb[1]}</b></div>
           <span className="spacer" />
-          <button className="btn" onClick={toggleTheme} title={light ? "Dark theme" : "Light theme"} aria-label="Toggle theme">
+          <button className="btn icon" onClick={toggleTheme} title={light ? "Dark theme" : "Light theme"} aria-label="Toggle theme">
             {light ? <IconMoon /> : <IconSun />}
           </button>
           <RangePicker range={p.range} onRange={p.onRange} />
-          <button className={busy ? "btn busy" : "btn"} onClick={p.onRefresh} title={busy ? "Loading…" : "Refresh"}
+          <button className={busy ? "btn icon busy" : "btn icon"} onClick={p.onRefresh} title={busy ? "Loading…" : "Refresh"}
                   aria-label={busy ? "Loading, refresh" : "Refresh"} aria-busy={busy}><IconRefresh /></button>
         </header>
         {isDemo() ? <DemoBanner /> : <TrialBanner />}
@@ -136,7 +136,7 @@ function RangePicker(p: { range: Range; onRange: (r: Range) => void }) {
   }, []);
   return (
     <div className="menu" ref={ref}>
-      <button className="btn" onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
+      <button className="btn range-btn" onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
         <IconClock />{p.range.label}<span className="faint">▾</span>
       </button>
       {open && (

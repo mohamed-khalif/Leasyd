@@ -1,7 +1,7 @@
 // Home: what is running and whether it is healthy, at a glance. Top cards (services, failing
 // checks), volumes, then folding sections for tracing, logging, metrics and alerting, each with
-// a way into its explorer.
-import { useMemo } from "react";
+// a way into its explorer. Before any data arrives: a "Get started" checklist instead.
+import { useMemo, useState } from "react";
 import { fmtMs, fmtNum, fmtPercent, NONE } from "../lib/format";
 import { Check, Query, records, Signal } from "../api";
 import type { Ctx } from "../App";
@@ -76,16 +76,15 @@ export function Insights({ ctx }: { ctx: Ctx }) {
 
   const count = (q: typeof spans) => (q.data ? Number(q.data.rows[0]?.[0] ?? 0) : null);
   const empty = count(spans) === 0 && count(logs) === 0 && count(points) === 0;   // nothing in the time range yet
+  // With no data, Home shows the first steps; the empty dashboard is one click away (remembered).
+  const [showGrid, setShowGrid] = useState(() => { try { return localStorage.getItem("leasyd.home.grid") === "1"; } catch { return false; } });
+  const toggleGrid = () => { const next = !showGrid; setShowGrid(next); try { localStorage.setItem("leasyd.home.grid", next ? "1" : "0"); } catch { /* ignore */ } };
 
   return (
     <>
       <div className="page-head"><h1>Home</h1><span className="faint">{ctx.range.label}</span></div>
-      {empty && (
-        <div className="start-banner">
-          <div><b>No data in this time range yet.</b> <span className="muted">Connect a server, an app or a Kubernetes cluster in about five minutes.</span></div>
-          <button className="btn primary" onClick={() => ctx.go("/start")}>Get started</button>
-        </div>
-      )}
+      {empty && <GetStarted ctx={ctx} hasChecks={active.length > 0} showGrid={showGrid} onShowGrid={toggleGrid} />}
+      {(!empty || showGrid) && <>
       <div className="grid">
         <div className="span-6">
           <div className="panel" style={{ height: "100%" }}>
@@ -134,7 +133,62 @@ export function Insights({ ctx }: { ctx: Ctx }) {
       <Logging ctx={ctx} b={b} ts={ts} />
       <Metrics ctx={ctx} b={b} ts={ts} />
       <Alerting ctx={ctx} b={b} ts={ts} checkList={checkList} />
+      </>}
     </>
+  );
+}
+
+const STEPS = [
+  { id: "connect", title: "Connect OpenTelemetry and your first service", go: "/start",
+    text: "Point a server, an app or a Kubernetes cluster at Leasyd. It takes about five minutes." },
+  { id: "explore", title: "Explore live traces and logs", go: "/traces",
+    text: "Follow a request through every service, then jump to the logs it wrote." },
+  { id: "check", title: "Create an uptime check or alert", go: "/synthetics",
+    text: "Check an API or a page every minute, and hear about it by email, Slack or webhook when it fails." },
+  { id: "mcp", title: "Connect AI SRE via MCP", go: "/settings/ai-tools",
+    text: "Ask Claude, Cursor or VS Code about your logs, traces and metrics with Leasyd's read-only MCP server." },
+] as const;
+const seenKey = (id: string) => `leasyd.onboard.${id}`;
+const seen = (id: string) => { try { return localStorage.getItem(seenKey(id)) === "1"; } catch { return false; } };
+
+/** Home with no data yet: the first steps, ticked as they are done (data arrived, a check exists, or the step was opened). */
+export function GetStarted(p: { ctx: Ctx; hasChecks: boolean; showGrid: boolean; onShowGrid: () => void }) {
+  const done = (id: string) => (id === "check" && p.hasChecks) || seen(id);
+  const open = (id: string, go: string) => { try { localStorage.setItem(seenKey(id), "1"); } catch { /* ignore */ } p.ctx.go(go); };
+  const count = STEPS.filter((st) => done(st.id)).length;
+  return (
+    <section className="onboard" aria-labelledby="onboard-h">
+      <div className="onboard-head">
+        <div>
+          <h2 id="onboard-h">Get started with Leasyd</h2>
+          <p className="muted">No data has arrived in this time range yet. These steps get you from nothing to your first answer.</p>
+        </div>
+        <div className="onboard-progress" aria-label={`${count} of ${STEPS.length} steps done`}>
+          <span className="mono">{count}/{STEPS.length}</span>
+          <span className="onboard-meter"><i style={{ width: `${(count / STEPS.length) * 100}%` }} /></span>
+        </div>
+      </div>
+      <ol className="onboard-steps">
+        {STEPS.map((st, i) => {
+          const ok = done(st.id);
+          return (
+            <li key={st.id} className={ok ? "done" : undefined}>
+              <button type="button" onClick={() => open(st.id, st.go)}>
+                <span className="onboard-num" aria-hidden="true">{ok ? "✓" : i + 1}</span>
+                <span className="onboard-text"><b>{st.title}</b><span className="muted">{st.text}</span></span>
+                {ok && <span className="sr-only">(done)</span>}
+                <span className="onboard-go" aria-hidden="true">→</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="onboard-foot">
+        <button type="button" className="linkbtn" onClick={p.onShowGrid} aria-expanded={p.showGrid}>
+          {p.showGrid ? "Hide the empty dashboard" : "Show the empty dashboard"}
+        </button>
+      </div>
+    </section>
   );
 }
 
