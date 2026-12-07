@@ -3,9 +3,10 @@
 Static pages for the public website (the app is app.leasyd.com). Hosted by `obs-site`
 (`infra/site.yaml`: S3 + CloudFront at www.leasyd.com); deploy with `infra/deploy-site.sh`.
 
-- `index.html`: the landing page (dark): hero with a screenshot carousel, cost comparison, a section per
-  product with card rows, sign-up boxes that open the app's sign-up with the e-mail filled in. `site.js`
-  runs the carousel, card arrows, the typing MCP card and the sign-up boxes. `img/shot-*.webp` (hero),
+- `index.html`: the landing page (dark): hero with a screenshot carousel, cost comparison, bento grids
+  (AI SRE, Log management) and tabbed showcases (Tracing, Uptime, Metrics). `site.js` runs the carousel,
+  the tabs, the typing MCP card and, on the docs, the code blocks' Copy buttons and the active contents
+  link. `site.css` holds every page's styles; shared colours, edges and shadows are variables at its top. `img/shot-*.webp` (hero),
   `img/card-*.webp` (cards) are screenshots of the app (dark theme, mock data, 1.5x). `img/ai-sre.webm` is the
   Leasyd AI card's clip: the app in mock mode (`npm run mock`) recorded with Playwright, an outage from
   the Leasyd AI page (live insights showing the error) to the answer, 650x560, ~21 s, no sound;

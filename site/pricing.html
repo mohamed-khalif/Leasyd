@@ -83,27 +83,31 @@
   <section aria-labelledby="est-h">
     <h2 id="est-h">Estimate your monthly bill</h2>
     <p class="sub">Type in roughly what you send in a month, or start from an example.</p>
-    <div class="estimator">
+    <div class="lit"><div class="estimator">
       <div class="est-inputs">
         <div class="presets" role="group" aria-label="Examples">
           <button class="btn small" type="button" data-preset="small">Small app</button>
           <button class="btn small" type="button" data-preset="growing">Growing product</button>
           <button class="btn small" type="button" data-preset="busy">Busy platform</button>
         </div>
-        <div class="field"><label for="e-spans">Spans</label><div class="inp"><input id="e-spans" inputmode="decimal" value="50"><span>M</span></div><span class="hint">millions a month</span></div>
-        <div class="field"><label for="e-logs">Log records</label><div class="inp"><input id="e-logs" inputmode="decimal" value="100"><span>M</span></div><span class="hint">millions a month</span></div>
-        <div class="field"><label for="e-metrics">Metric data points</label><div class="inp"><input id="e-metrics" inputmode="decimal" value="200"><span>M</span></div><span class="hint">millions a month (one series sending every 30 s is about 0.09 M)</span></div>
-        <div class="field"><label for="e-http">HTTP check runs</label><div class="inp"><input id="e-http" inputmode="decimal" value="45"><span>K</span></div><span class="hint">thousands a month (5 checks every 5 minutes ≈ 43 K)</span></div>
-        <div class="field"><label for="e-browser">Browser check runs</label><div class="inp"><input id="e-browser" inputmode="decimal" value="3"><span>K</span></div><span class="hint">thousands a month (1 check every 15 minutes ≈ 3 K)</span></div>
-        <div class="field"><label for="e-drop">Dropped by your drop rules</label><div class="inp"><input id="e-drop" inputmode="decimal" value="0"><span>%</span></div><span class="hint">of spans and logs (debug logs, health checks…): ingest only</span></div>
+        <div class="field"><label for="e-spans">Spans</label><div class="inp"><input id="e-spans" inputmode="decimal" value="50"><span>M</span></div><input type="range" id="r-spans" min="0" max="1000" step="1" aria-label="Spans (slider)"><span class="hint">millions a month</span></div>
+        <div class="field"><label for="e-logs">Log records</label><div class="inp"><input id="e-logs" inputmode="decimal" value="100"><span>M</span></div><input type="range" id="r-logs" min="0" max="1000" step="1" aria-label="Log records (slider)"><span class="hint">millions a month</span></div>
+        <div class="field"><label for="e-metrics">Metric data points</label><div class="inp"><input id="e-metrics" inputmode="decimal" value="200"><span>M</span></div><input type="range" id="r-metrics" min="0" max="1000" step="1" aria-label="Metric data points (slider)"><span class="hint">millions a month (one series sending every 30 s is about 0.09 M)</span></div>
+        <div class="field"><label for="e-http">HTTP check runs</label><div class="inp"><input id="e-http" inputmode="decimal" value="45"><span>K</span></div><input type="range" id="r-http" min="0" max="1000" step="1" aria-label="HTTP check runs (slider)"><span class="hint">thousands a month (5 checks every 5 minutes ≈ 43 K)</span></div>
+        <div class="field"><label for="e-browser">Browser check runs</label><div class="inp"><input id="e-browser" inputmode="decimal" value="3"><span>K</span></div><input type="range" id="r-browser" min="0" max="1000" step="1" aria-label="Browser check runs (slider)"><span class="hint">thousands a month (1 check every 15 minutes ≈ 3 K)</span></div>
+        <div class="field"><label for="e-drop">Dropped by your drop rules</label><div class="inp"><input id="e-drop" inputmode="decimal" value="0"><span>%</span></div><input type="range" id="r-drop" min="0" max="1000" step="1" aria-label="Dropped by your drop rules (slider)"><span class="hint">of spans and logs (debug logs, health checks…): ingest only</span></div>
       </div>
       <div class="est-total" aria-live="polite">
         <span class="label">Estimated monthly bill</span>
         <div class="big" id="e-total">$0</div>
+        <div class="compare off" id="e-compare">
+          <div class="kept"><small>All kept</small><b id="e-kept">$0</b></div>
+          <div class="dropped"><small>With drop rules</small><b id="e-dropped">$0</b><span class="badge" id="e-badge" hidden></span></div>
+        </div>
         <div class="breakdown" id="e-breakdown"></div>
         <p>An estimate at list prices, before tax. Your real bill follows what you actually send.</p>
       </div>
-    </div>
+    </div></div>
   </section>
 
   <section aria-labelledby="trial-h">
