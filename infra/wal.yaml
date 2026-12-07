@@ -96,7 +96,7 @@ Resources:
       Handler: bootstrap
       Code: ../build/engine/wal-merger
       Role: !GetAtt MergerRole.Arn
-      MemorySize: 1024
+      MemorySize: 256   # peak ~35 MB; at most one 64 MB file (and its copy) in memory
       Timeout: 60
       ReservedConcurrentExecutions: 1   # one at a time: two would merge the same objects
       Environment:
