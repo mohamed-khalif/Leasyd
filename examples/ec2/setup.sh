@@ -258,10 +258,10 @@ if $GPU_PROFILING; then
   # its CUDA toolkit or a pip-installed PyTorch, next to it; the library picks the one the driver suits.
   find_cupti() {   # the newest libcupti.so.<major>* on this server, or nothing
     { ls /usr/local/cuda*/extras/CUPTI/lib64/libcupti.so."$1"* /usr/local/cuda*/lib64/libcupti.so."$1"* \
-         /usr/lib/x86_64-linux-gnu/libcupti.so."$1"* 2>/dev/null
+         /usr/lib/x86_64-linux-gnu/libcupti.so."$1"* 2>/dev/null || true
       find /usr/local/lib /usr/lib /opt /home /root -xdev -type f \( -path "*/nvidia/cuda_cupti/lib/libcupti.so.$1*" \
-         -o -path "*/nvidia/cu$1/lib/libcupti.so.$1*" \) 2>/dev/null | grep -v '^/opt/leasyd/'
-    } | grep -E "/libcupti\.so\.$1(\.[0-9.]*)?$" | awk -F/ '{print $NF"\t"$0}' | sort -V | tail -1 | cut -f2
+         -o -path "*/nvidia/cu$1/lib/libcupti.so.$1*" \) 2>/dev/null | grep -v '^/opt/leasyd/' || true
+    } | grep -E "/libcupti\.so\.$1(\.[0-9.]*)?$" | awk -F/ '{print $NF"\t"$0}' | sort -V | tail -1 | cut -f2 || true
   }
   rm -f /opt/leasyd/gpu/libcupti.so.*
   CUPTI_FOUND=""
