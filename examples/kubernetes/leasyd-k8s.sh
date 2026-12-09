@@ -18,6 +18,9 @@
 #                   (--ebpf-traces, default 10; off: none, metrics only)
 #   leasyd-profiler with --profiling: OpenTelemetry's eBPF profiler, one per node (profiler.yaml): CPU
 #                   flame graphs of every process (beta). Without it, a profiler from an earlier run is removed.
+#   leasyd-gpu-profiler with --profiling --gpu: on the x86_64 GPU nodes, Leasyd's GPU profiler instead
+#                   (gpu-profiler.yaml): CPU flame graphs plus each CUDA kernel's GPU time under the code that
+#                   launched it, per GPU, for pods that load its library from /opt/leasyd/gpu (see the end).
 # The API key goes into the Secret leasyd/leasyd-api-key, never into Helm values.
 # Needs kubectl (pointing at the cluster) and helm 3. Safe to re-run (to change the key too).
 set -euo pipefail
@@ -26,6 +29,8 @@ ENDPOINT="${LEASYD_ENDPOINT:-https://ingest.leasyd.com}"
 NS=leasyd
 OTEL_CHART_VERSION="${OTEL_CHART_VERSION:-0.176.0}"
 OBI_VERSION="${OBI_VERSION:-v0.14.0}"
+GPU_PROFILER_VERSION="2026.12.09-4"   # the package setup.sh installs on servers; same pin
+GPU_PROFILER_SHA256="5646f9cc8b0e46c30bef2c833a610e95065e83cb86e757ff0c479a0b3a3182a1"
 CLUSTER="" GPU=false LOGS=true UNINSTALL=false EBPF=true EBPF_TRACES=10 PROFILING=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -46,7 +51,8 @@ done
 
 if $UNINSTALL; then
   for r in leasyd-agent leasyd-cluster leasyd-dcgm; do helm uninstall "$r" -n "$NS" 2>/dev/null || true; done
-  kubectl delete clusterrolebinding,clusterrole leasyd-ebpf leasyd-profiler --ignore-not-found >/dev/null
+  kubectl delete clusterrolebinding,clusterrole leasyd-ebpf leasyd-profiler leasyd-gpu-profiler --ignore-not-found >/dev/null
+  kubectl label nodes --all leasyd.com/gpu-profiling- >/dev/null 2>&1 || true
   kubectl delete namespace "$NS" --ignore-not-found
   echo "Leasyd removed from this cluster"
   exit 0
@@ -63,7 +69,7 @@ here="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
 fetch() {   # the values files: next to this script when run from a checkout, else from Leasyd
   if [[ -n "$here" && -f "$here/$1" ]]; then cp "$here/$1" "$tmp/$1"; else curl -fsSL "$BASE/$1" -o "$tmp/$1"; fi
 }
-for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml profiler.yaml; do fetch "$f"; done
+for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml profiler.yaml gpu-profiler.yaml; do fetch "$f"; done
 
 echo "== namespace $NS and the API key Secret"
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -127,6 +133,32 @@ else
   kubectl delete -f "$tmp/ebpf.yaml" --ignore-not-found >/dev/null 2>&1 || true
 fi
 
+# GPU profiling: the x86_64 GPU nodes get the GPU profiler (CPU and GPU), labelled for it; the CPU
+# profiler keeps to the other nodes.
+gpu_prof_nodes=""
+if $PROFILING && $GPU; then
+  for n in $gpu_nodes; do
+    [[ "$(kubectl get node "$n" -o jsonpath='{.metadata.labels.kubernetes\.io/arch}')" == amd64 ]] && gpu_prof_nodes+="$n "
+  done
+  [[ -n "$gpu_nodes" && -z "$gpu_prof_nodes" ]] && echo "!! GPU profiling needs x86_64 GPU nodes for now: CPU profiling only" >&2
+fi
+for n in $(kubectl get nodes -l leasyd.com/gpu-profiling=true -o name); do
+  [[ " $gpu_prof_nodes " == *" ${n#node/} "* ]] || kubectl label "$n" leasyd.com/gpu-profiling- >/dev/null
+done
+for n in $gpu_prof_nodes; do kubectl label node "$n" leasyd.com/gpu-profiling=true --overwrite >/dev/null; done
+if [[ -n "$gpu_prof_nodes" ]]; then
+  echo "== leasyd-gpu-profiler (Leasyd's GPU profiler on $(echo $gpu_prof_nodes | wc -w) GPU node(s): CPU and GPU)"
+  sed -e "s#__CLUSTER__#$CLUSTER#" -e "s#__ENDPOINT__#$ENDPOINT#" -e "s#__BASE__#${BASE%/kubernetes}#" \
+      -e "s#__VERSION__#$GPU_PROFILER_VERSION#" -e "s#__SHA256__#$GPU_PROFILER_SHA256#" \
+      -e "s/__CONFIG_HASH__/$(sha256sum < "$tmp/gpu-profiler.yaml" | cut -c1-12)-$CLUSTER-$GPU_PROFILER_VERSION/" \
+      "$tmp/gpu-profiler.yaml" > "$tmp/gpu-profiler.out.yaml"
+  kubectl apply -f "$tmp/gpu-profiler.out.yaml" >/dev/null
+  kubectl -n "$NS" rollout status daemonset/leasyd-gpu-profiler --timeout 5m >/dev/null ||
+    echo "!! the GPU profiler didn't start on every GPU node: kubectl -n $NS logs -l app.kubernetes.io/name=leasyd-gpu-profiler --all-containers" >&2
+else
+  kubectl delete -f "$tmp/gpu-profiler.yaml" --ignore-not-found >/dev/null 2>&1 || true
+fi
+
 if $PROFILING; then
   echo "== leasyd-profiler (OpenTelemetry eBPF profiler, one per node: CPU flame graphs)"
   sed -e "s#__CLUSTER__#$CLUSTER#" -e "s#__ENDPOINT__#$ENDPOINT#" \
@@ -143,8 +175,18 @@ cat <<EOF
 
 Leasyd now receives cluster "$CLUSTER". Within a minute or two: Leasyd > Kubernetes$($GPU && echo " and GPUs")$($EBPF && echo ",
 and every app in the cluster on Leasyd > Service map (eBPF: no code changes)")$($PROFILING && echo ",
-and CPU flame graphs of every process on Leasyd > Profiling (beta)").
+and CPU flame graphs of every process on Leasyd > Profiling (beta)")$([[ -n "$gpu_prof_nodes" ]] && echo ",
+and GPU time per function for GPU pods that load the GPU profiler's library (Profiling > GPU time)").
 Apps in the cluster can send OpenTelemetry to their node's agent:
   OTEL_EXPORTER_OTLP_ENDPOINT=http://\$(NODE_IP):4318   (NODE_IP from the downward API: status.hostIP)
 Remove everything: bash leasyd-k8s.sh --uninstall
 EOF
+if [[ -n "$gpu_prof_nodes" ]]; then
+  cat <<'EOF'
+
+GPU profiling: add this to a GPU pod (its container spec and the pod's volumes), then restart it:
+  env:          [{ name: CUDA_INJECTION64_PATH, value: /opt/leasyd/gpu/libparcagpucupti.so }]
+  volumeMounts: [{ name: leasyd-gpu, mountPath: /opt/leasyd/gpu, readOnly: true }]
+  volumes:      [{ name: leasyd-gpu, hostPath: { path: /opt/leasyd/gpu, type: Directory } }]
+EOF
+fi

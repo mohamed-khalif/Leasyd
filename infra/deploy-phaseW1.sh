@@ -59,13 +59,17 @@ TXT
 # once, kept in the artifacts bucket under install/; version and SHA-256 come from setup.sh.
 GPU_VER="$(sed -n 's/^GPU_PROFILER_VERSION="\([^"]*\)".*/\1/p' examples/ec2/setup.sh)"
 GPU_SHA="$(sed -n 's/^GPU_PROFILER_SHA256_amd64="\([0-9a-f]*\)"/\1/p' examples/ec2/setup.sh)"
+# Kubernetes (leasyd-k8s.sh) pins the same package: refuse a deploy where the two disagree.
+[[ "$(sed -n 's/^GPU_PROFILER_VERSION="\([^"]*\)".*/\1/p' examples/kubernetes/leasyd-k8s.sh)" == "$GPU_VER" &&
+   "$(sed -n 's/^GPU_PROFILER_SHA256="\([0-9a-f]*\)"/\1/p' examples/kubernetes/leasyd-k8s.sh)" == "$GPU_SHA" ]] ||
+  { echo "the GPU profiler pins in setup.sh and leasyd-k8s.sh differ" >&2; exit 1; }
 f="leasyd-gpu-profiler_${GPU_VER}_linux_amd64.tar.gz"
 ARTIFACTS="obs-artifacts-$(aws sts get-caller-identity --query Account --output text)-${AWS_DEFAULT_REGION}"
 aws s3 cp --only-show-errors "s3://${ARTIFACTS}/install/$f" "services/web/dist/install/profiler/$f"
 echo "${GPU_SHA}  services/web/dist/install/profiler/$f" | sha256sum -c --quiet || { echo "GPU profiler $f: checksum mismatch" >&2; exit 1; }
 mkdir -p services/web/dist/install/kubernetes     # leasyd-k8s.sh fetches its values files from here
 cp examples/kubernetes/leasyd-k8s.sh examples/kubernetes/agent.yaml examples/kubernetes/cluster.yaml \
-  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml services/web/dist/install/kubernetes/
+  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml examples/kubernetes/gpu-profiler.yaml services/web/dist/install/kubernetes/
 cat > services/web/dist/config.json <<JSON
 { "region": "${AWS_DEFAULT_REGION}", "userPoolId": "$(out "$LOGINS" UserPoolId)",
   "clientId": "$(out "$LOGINS" AppClientId)", "apiBase": "", "ingestUrl": "$(out obs-phaseT2 IngestEndpoint)",

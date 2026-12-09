@@ -4,7 +4,8 @@
 # which functions use the CPU, as flame graphs (Leasyd > Profiling). Each process is named after its
 # OTEL_SERVICE_NAME, else its pod's workload (Deployment, StatefulSet, ...). Profiles are a beta signal
 # in OpenTelemetry, so this is beta in Leasyd too.
-# Applied by leasyd-k8s.sh --profiling, which fills in __CLUSTER__ and __CONFIG_HASH__.
+# Applied by leasyd-k8s.sh --profiling, which fills in __CLUSTER__ and __CONFIG_HASH__. With --gpu, the
+# x86_64 GPU nodes run the GPU profiler instead (gpu-profiler.yaml), which profiles the CPU too.
 #
 # Needs: Linux 5.10+, and pods that may run privileged with the host's process IDs (not GKE Autopilot
 # or EKS Fargate).
@@ -80,6 +81,11 @@ spec:
     spec:
       serviceAccountName: leasyd-profiler
       hostPID: true                    # sees every process on the node
+      affinity:                        # not on the nodes the GPU profiler covers (gpu-profiler.yaml)
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [{ key: leasyd.com/gpu-profiling, operator: NotIn, values: ["true"] }]
       tolerations: [{ operator: Exists }]
       priorityClassName: system-node-critical
       containers:

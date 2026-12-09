@@ -1,0 +1,104 @@
+# Leasyd for Kubernetes: the GPU profiler, on the GPU nodes (x86_64). It profiles every process on its
+# node like the CPU profiler (profiler.yaml, which runs on the other nodes) and also measures each CUDA
+# kernel's GPU time under the code that launched it, per GPU, for the pods that load its library.
+# Applied by leasyd-k8s.sh --profiling --gpu, which labels those nodes leasyd.com/gpu-profiling=true and
+# fills in __CLUSTER__, __ENDPOINT__, __BASE__, __VERSION__, __SHA256__ and __CONFIG_HASH__.
+#
+# There is no image of Leasyd's own: a pinned Alpine image downloads Leasyd's GPU profiler package
+# (the same one setup.sh installs on servers) from Leasyd, checks its SHA-256, and runs the profiler
+# from it. The init container also puts the CUDA library and NVIDIA's CUPTI in /opt/leasyd/gpu on the
+# node, where GPU pods mount them:
+#
+#   env:          [{ name: CUDA_INJECTION64_PATH, value: /opt/leasyd/gpu/libparcagpucupti.so }]
+#   volumeMounts: [{ name: leasyd-gpu, mountPath: /opt/leasyd/gpu, readOnly: true }]
+#   volumes:      [{ name: leasyd-gpu, hostPath: { path: /opt/leasyd/gpu, type: Directory } }]
+#
+# Needs: Linux 5.10+, privileged pods with the host's process IDs (not GKE Autopilot or EKS Fargate).
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: leasyd-gpu-profiler, namespace: leasyd }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: leasyd-gpu-profiler }
+rules:                         # read-only: to name each process after its pod
+  - apiGroups: [""]
+    resources: ["pods", "nodes", "namespaces"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: leasyd-gpu-profiler }
+subjects: [{ kind: ServiceAccount, name: leasyd-gpu-profiler, namespace: leasyd }]
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: leasyd-gpu-profiler }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: leasyd-gpu-profiler, namespace: leasyd, labels: { app.kubernetes.io/name: leasyd-gpu-profiler } }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: leasyd-gpu-profiler } }
+  updateStrategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 1 } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: leasyd-gpu-profiler }
+      annotations: { leasyd.com/config: "__CONFIG_HASH__" }   # a config change restarts the pods
+    spec:
+      serviceAccountName: leasyd-gpu-profiler
+      hostPID: true                    # sees every process on the node
+      nodeSelector: { leasyd.com/gpu-profiling: "true", kubernetes.io/arch: amd64 }
+      tolerations: [{ operator: Exists }]
+      priorityClassName: system-node-critical
+      initContainers:
+        - name: fetch
+          image: alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              f=leasyd-gpu-profiler___VERSION___linux_amd64.tar.gz
+              wget -q -O /pkg/p.tgz "__BASE__/profiler/$f"
+              echo "__SHA256__  /pkg/p.tgz" | sha256sum -c -s || { echo "the GPU profiler download didn't match its checksum" >&2; exit 1; }
+              tar -xzf /pkg/p.tgz -C /pkg && rm /pkg/p.tgz
+              # The CUDA library and NVIDIA's CUPTI where GPU pods mount them (licences alongside)
+              cp /pkg/leasyd-gpu-profiler/libparcagpucupti.so /pkg/leasyd-gpu-profiler/libcupti.so.12 \
+                 /pkg/leasyd-gpu-profiler/libcupti.so.13 /pkg/leasyd-gpu-profiler/README.txt /node-gpu/
+              rm -rf /node-gpu/licenses && cp -r /pkg/leasyd-gpu-profiler/licenses /node-gpu/
+          volumeMounts:
+            - { name: pkg, mountPath: /pkg }
+            - { name: node-gpu, mountPath: /node-gpu }
+      containers:
+        - name: profiler
+          image: alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+          command: ["/pkg/leasyd-gpu-profiler/leasyd-gpu-profiler"]
+          args: ["--node=$(K8S_NODE_NAME)", "--remote-store-http-endpoint=$(LEASYD_ENDPOINT)", "--http-address=127.0.0.1:7071"]
+          securityContext: { privileged: true, runAsUser: 0 }
+          env:
+            - name: K8S_NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: LEASYD_API_KEY
+              valueFrom: { secretKeyRef: { name: leasyd-api-key, key: api-key } }
+            - { name: LEASYD_ENDPOINT, value: "__ENDPOINT__" }
+            - { name: LEASYD_PROFILER_HTTP_HEADERS, value: "x-api-key=$(LEASYD_API_KEY)" }
+            - { name: LEASYD_DEPLOYMENT_METHOD, value: kubernetes }
+            - { name: LEASYD_CLUSTER_NAME, value: "__CLUSTER__" }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: pkg, mountPath: /pkg, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: debugfs, mountPath: /sys/kernel/debug }
+            - { name: bpffs, mountPath: /sys/fs/bpf }
+            - { name: cgroup, mountPath: /sys/fs/cgroup, readOnly: true }
+            - { name: modules, mountPath: /lib/modules, readOnly: true }
+            - { name: boot, mountPath: /boot, readOnly: true }
+            - { name: containerd, mountPath: /run/containerd, readOnly: true }
+      volumes:
+        - { name: pkg, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+        - { name: node-gpu, hostPath: { path: /opt/leasyd/gpu, type: DirectoryOrCreate } }
+        - { name: debugfs, hostPath: { path: /sys/kernel/debug } }
+        - { name: bpffs, hostPath: { path: /sys/fs/bpf } }
+        - { name: cgroup, hostPath: { path: /sys/fs/cgroup } }
+        - { name: modules, hostPath: { path: /lib/modules } }
+        - { name: boot, hostPath: { path: /boot } }
+        - { name: containerd, hostPath: { path: /run/containerd } }
