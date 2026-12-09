@@ -22,7 +22,7 @@ const ROW_PX = 18;
 type Window = { start: string; end: string };
 
 const toStacks = (r: SqlResult): StackRow[] =>
-  records(r).map((x) => ({ frames: (x.frames as string[]) ?? [], samples: Number(x.samples) || 0, cpu_ns: Number(x.cpu_ns) || 0 }));
+  records(r).map((x) => ({ frames: ((x.frames as string[]) ?? []).map(demangle), samples: Number(x.samples) || 0, cpu_ns: Number(x.cpu_ns) || 0 }));
 
 /** How much of a stack's measure to show: CPU samples, or GPU time (its samples are nanoseconds). */
 const amount = (kind: Kind, v: number) => (kind === "gpu" ? fmtDuration(v / 1e6) : `${fmtNum(v)} samples`);
@@ -100,7 +100,7 @@ function Devices({ w, k, service, device, onDevice }: { w: Window; k: string; se
                    onDevice: (d: string | null) => void }) {
   const q = useLoad((signal) => sql({ sql: deviceStacksSql(service), ...w, services: [service] }, { signal }), `dev${k}|${service}`);
   const devices = useMemo(() => (q.data ? byDevice(records(q.data).map((x) => ({
-    device: x.device == null ? "?" : String(x.device), frames: (x.frames as string[]) ?? [],
+    device: x.device == null ? "?" : String(x.device), frames: ((x.frames as string[]) ?? []).map(demangle),
     samples: Number(x.samples) || 0, cpu_ns: Number(x.cpu_ns) || 0 }))) : []), [q.data]);
   const total = devices.reduce((s, d) => s + d.ns, 0) || 1;
   return (

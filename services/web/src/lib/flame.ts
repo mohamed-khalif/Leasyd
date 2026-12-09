@@ -182,6 +182,80 @@ WHERE service = ${sqlString(service)} AND profile_type = 'gpu_kernel_time'
 GROUP BY device, frames ORDER BY samples DESC LIMIT ${limit}`;
 }
 
+/** A C++ (Itanium ABI) symbol's readable name, without its argument types, as profilers show it:
+ *  "_Z19matmul_tiled_kernelPKfS0_Pfi" -> "matmul_tiled_kernel", "_ZN5torch3fooEv" -> "torch::foo".
+ *  CUDA kernels arrive mangled. Anything it can't read comes back unchanged. */
+export function demangle(sym: string): string {
+  if (!sym.startsWith("_Z")) return sym;
+  let i = 2;
+  const name = (): string | null => {   // <length><identifier>
+    const m = /^\d+/.exec(sym.slice(i));
+    if (!m) return null;
+    const n = Number(m[0]);
+    i += m[0].length;
+    if (!n || i + n > sym.length) return null;
+    const id = sym.slice(i, i + n);
+    i += n;
+    return id.startsWith("_GLOBAL__N") ? "(anonymous namespace)" : id;
+  };
+  const skipRef = () => {   // S_, S0_, T_, T1_ (references), or St, Sa, ... (std abbreviations)
+    if (/[0-9A-Z_]/.test(sym[i + 1] ?? "")) { const e = sym.indexOf("_", i + 1); i = e < 0 ? sym.length : e + 1; }
+    else i += 2;
+  };
+  const skipTemplateArgs = () => {   // I ... E, nested; the arguments are left out
+    const open: string[] = [];   // what each pending E closes
+    do {
+      const c = sym[i];
+      if (/\d/.test(c)) {
+        if (open[open.length - 1] === "V") { while (/[n0-9]/.test(sym[i] ?? "")) i++; continue; }   // a literal's value
+        if (name() == null) { i = sym.length; return; }
+        continue;
+      }
+      if (c === "S" || c === "T") { skipRef(); continue; }
+      if (c === "L") {   // a literal: L <type> <value> E, or L _Z <name> E
+        if (sym.startsWith("_Z", i + 1)) { i += 3; open.push("L"); continue; }
+        if (!/[a-z]/.test(sym[i + 1] ?? "")) { i++; open.push("V"); continue; }   // of a named type (an enum): its value follows the type
+        i += 2;
+        while (/[n0-9]/.test(sym[i] ?? "")) i++;
+        if (sym[i] === "E") i++;
+        continue;
+      }
+      if (c === "U" && sym[i + 1] === "l") { i += 2; open.push("U"); continue; }   // a lambda: Ul <params> E [n]_
+      if ("FIJNXZ".includes(c)) open.push(c);   // function type, template args, pack, nested name, expression, local name
+      else if (c === "E") {
+        if (open.pop() === "U") {   // the lambda's number: [n]_
+          i++;
+          while (/\d/.test(sym[i] ?? "")) i++;
+          if (sym[i] === "_") i++;
+          continue;
+        }
+      }
+      i++;
+    } while (open.length > 0 && i < sym.length);
+  };
+  if (sym[i] === "L") i++;
+  const parts: string[] = [];
+  if (sym[i] === "N") {
+    i++;
+    while (/[rVKRO]/.test(sym[i] ?? "")) i++;
+    while (i < sym.length && sym[i] !== "E") {
+      if (sym.startsWith("St", i)) { parts.push("std"); i += 2; }
+      else if (sym[i] === "S") skipRef();   // a back-reference to a prefix already named
+      else if (sym[i] === "I") skipTemplateArgs();
+      else if (sym[i] === "C" && /[1-5]/.test(sym[i + 1] ?? "")) { parts.push(parts[parts.length - 1] ?? "?"); i += 2; }
+      else if (sym[i] === "D" && /[0-5]/.test(sym[i + 1] ?? "")) { parts.push(`~${parts[parts.length - 1] ?? "?"}`); i += 2; }
+      else { const id = name(); if (id == null) return sym; parts.push(id); }
+    }
+    if (sym[i] !== "E") return sym;
+  } else {
+    if (sym.startsWith("St", i)) { parts.push("std"); i += 2; }
+    const id = name();
+    if (id == null) return sym;
+    parts.push(id);
+  }
+  return parts.length ? parts.join("::") : sym;
+}
+
 /** A frame without a name: native code the host had no symbols for ("libtorch_cuda.so+0x4a21f0", "0x4a21f0"). */
 export const unnamed = (name: string) => /\+0x[0-9a-f]+$/.test(name) || /^0x[0-9a-f]+$/.test(name);
 

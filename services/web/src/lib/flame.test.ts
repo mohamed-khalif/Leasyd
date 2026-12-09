@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, byDevice, launcherOf, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
+import { buildTree, byDevice, demangle, launcherOf, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
   type StackRow } from "./flame";
 
 const row = (frames: string, samples: number): StackRow => ({ frames: frames.split(" "), samples, cpu_ns: samples * 50e6 });
@@ -106,4 +106,22 @@ test("the launcher is the nearest named function, past library code without symb
   const rows = [{ device: "0", ...row(f.join(" "), 10) }];
   assert.equal(byDevice(rows)[0].topLauncher, "forward");
   assert.equal(summary(rows, "gpu"), "100% of the GPU time went to ampere_sgemm, mostly launched from forward.");
+});
+
+test("C++ and CUDA kernel names read as their plain names", () => {
+  assert.equal(demangle("_Z19matmul_tiled_kernelPKfS0_Pfi"), "matmul_tiled_kernel");
+  assert.equal(demangle("_Z19vector_scale_kernelPffi"), "vector_scale_kernel");
+  // PyTorch's kernels are templates: the arguments are left out.
+  assert.equal(demangle("_ZN2at6native29vectorized_elementwise_kernelILi4ENS0_11FillFunctorIfEESt5arrayIPcLm1EEEEviT0_T1_"),
+    "at::native::vectorized_elementwise_kernel");
+  assert.equal(demangle("_ZN2at6native18elementwise_kernelILi128ELi2EZNS0_22gpu_kernel_impl_nocastIZZZNS0_23direct_copy_kernel_cudaERNS_18TensorIteratorBaseEENKUlvE1_clEvENKUlvE5_clEvEUlfE_EEvS4_RKT_EUliE_EEviT1_"),
+    "at::native::elementwise_kernel");
+  assert.equal(demangle("_ZN5torch8autograd6engine4callEv"), "torch::autograd::engine::call");
+  assert.equal(demangle("_ZNSt6vectorIiSaIiEE9push_backEOi"), "std::vector::push_back");
+  assert.equal(demangle("_ZN7cutlass6KernelINS_4gemm6kernel4GemmEEEvNT_6ParamsE"), "cutlass::Kernel");
+  assert.equal(demangle("_ZN12_GLOBAL__N_13runEv"), "(anonymous namespace)::run");
+  assert.equal(demangle("_ZN3FooC2Ev"), "Foo::Foo");
+  assert.equal(demangle("_ZN3FooD1Ev"), "Foo::~Foo");
+  assert.equal(demangle("_ZL6helperv"), "helper");
+  for (const keep of ["main", "torch.matmul", "libcuda.so+0x4a21", "_Z", "_Zfoo", "_Z99x"]) assert.equal(demangle(keep), keep);
 });
