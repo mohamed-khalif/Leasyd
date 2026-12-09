@@ -29,6 +29,9 @@ ENDPOINT="${LEASYD_ENDPOINT:-https://ingest.leasyd.com}"
 NS=leasyd
 OTEL_CHART_VERSION="${OTEL_CHART_VERSION:-0.176.0}"
 OBI_VERSION="${OBI_VERSION:-v0.14.0}"
+# NVIDIA's dcgm-exporter chart, pinned: 4.9.0 removed the kubernetes.* values dcgm-exporter.yaml uses
+# (and 4.10.0 moves to a new config format). 4.8.4 runs dcgm-exporter 4.6.1-4.8.4, as setup.sh does.
+DCGM_CHART_VERSION="${DCGM_CHART_VERSION:-4.8.4}"
 GPU_PROFILER_VERSION="2026.12.09-4"   # the package setup.sh installs on servers; same pin
 GPU_PROFILER_SHA256="5646f9cc8b0e46c30bef2c833a610e95065e83cb86e757ff0c479a0b3a3182a1"
 CLUSTER="" GPU=false LOGS=true UNINSTALL=false EBPF=true EBPF_TRACES=10 PROFILING=false
@@ -100,7 +103,7 @@ if $GPU; then
     helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts >/dev/null 2>&1 || true
     helm repo update nvidia-dcgm >/dev/null
     runtime=(); kubectl get runtimeclass nvidia >/dev/null 2>&1 && runtime=(--set runtimeClassName=nvidia)
-    helm upgrade --install leasyd-dcgm nvidia-dcgm/dcgm-exporter -n "$NS" -f "$tmp/dcgm-exporter.yaml" \
+    helm upgrade --install leasyd-dcgm nvidia-dcgm/dcgm-exporter --version "$DCGM_CHART_VERSION" -n "$NS" -f "$tmp/dcgm-exporter.yaml" \
       --set-file customMetrics="$tmp/dcgm-counters.csv" ${runtime[@]+"${runtime[@]}"} --wait --timeout 5m >/dev/null
   fi
 fi
