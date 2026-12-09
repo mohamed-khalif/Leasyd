@@ -259,6 +259,24 @@ export function demangle(sym: string): string {
 /** A frame without a name: native code the host had no symbols for ("libtorch_cuda.so+0x4a21f0", "0x4a21f0"). */
 export const unnamed = (name: string) => /\+0x[0-9a-f]+$/.test(name) || /^0x[0-9a-f]+$/.test(name);
 
+/** The stacks without frames that have no name (library code the host had no symbols for), so a stack
+ *  reads as the user's own functions: an unnamed frame's time goes to the nearest named function that
+ *  called it. Stacks that had no named frame at all become one "(code without names)" stack; stacks
+ *  that become equal are added together. */
+export const NO_NAMES = "(code without names)";
+export function namedOnly(rows: StackRow[]): StackRow[] {
+  const out = new Map<string, StackRow>();
+  for (const r of rows) {
+    let frames = r.frames.filter((f) => !unnamed(f));
+    if (!frames.length) frames = [NO_NAMES];
+    const k = frames.join("\u0000");
+    const have = out.get(k);
+    if (have) { have.samples += r.samples; have.cpu_ns += r.cpu_ns; }
+    else out.set(k, { frames, samples: r.samples, cpu_ns: r.cpu_ns });
+  }
+  return [...out.values()];
+}
+
 /** Who launched a GPU kernel (the stack's leaf): the nearest named frame above it, skipping library code
  *  without symbols (PyTorch's C++, the CUDA runtime), so it names the user's function. */
 export function launcherOf(frames: string[]): string | null {

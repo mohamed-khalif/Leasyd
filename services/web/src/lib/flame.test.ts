@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, byDevice, demangle, launcherOf, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
+import { buildTree, byDevice, demangle, launcherOf, namedOnly, NO_NAMES, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
   type StackRow } from "./flame";
 
 const row = (frames: string, samples: number): StackRow => ({ frames: frames.split(" "), samples, cpu_ns: samples * 50e6 });
@@ -124,4 +124,18 @@ test("C++ and CUDA kernel names read as their plain names", () => {
   assert.equal(demangle("_ZN3FooD1Ev"), "Foo::~Foo");
   assert.equal(demangle("_ZL6helperv"), "helper");
   for (const keep of ["main", "torch.matmul", "libcuda.so+0x4a21", "_Z", "_Zfoo", "_Z99x"]) assert.equal(demangle(keep), keep);
+});
+
+test("named code only: unnamed library frames go, their time stays with the function that called them", () => {
+  const rows = [
+    row("python3.11+0x1094 libpython3.11.so.1.0+0x2a7a8c main synchronize libcuda.so.595+0x416710", 30),
+    row("python3.11+0x1094 libpython3.11.so.1.0+0x2b8075 main synchronize libcuda.so.595+0x21ea7e", 20),
+    row("libc.so.6+0x110b3f libgomp.so.1+0x1b497", 5),
+    row("main train_step libtorch_cuda.so+0x3ec6dd2 volta_sgemm_128x128_tn", 10),
+  ];
+  const out = namedOnly(rows);
+  assert.deepEqual(out.map((r) => [r.frames.join(" "), r.samples]), [
+    ["main synchronize", 50], [NO_NAMES, 5], ["main train_step volta_sgemm_128x128_tn", 10]]);
+  assert.equal(summary(out), "77% of the CPU time went to synchronize, mostly called from main.");
+  assert.equal(rows[0].frames.length, 5, "the input is left as it was");
 });

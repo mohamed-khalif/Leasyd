@@ -11,7 +11,7 @@ import { Card, Tabs } from "../components/Charts";
 import { Loads, Panel } from "../components/Panel";
 import { RankTable } from "../components/RankTable";
 import { buildTree, byDevice, deviceStacksSql, diffFunctions, diffSummary, frameColor, KIND_WORD, layout, nodeAt,
-         SERVICES_SQL, demangle, stacksSql, summary, topFunctions, totalSamples, type Kind, type StackRow } from "../lib/flame";
+         SERVICES_SQL, demangle, namedOnly, stacksSql, summary, topFunctions, totalSamples, type Kind, type StackRow } from "../lib/flame";
 import { fmtDuration, fmtFixed, fmtNum, fmtPercent } from "../lib/format";
 import { useLoad } from "../useQuery";
 import { useRangeWindow } from "../useNow";
@@ -42,6 +42,7 @@ export function Profiling({ ctx, params }: { ctx: Ctx; params: URLSearchParams }
   const [wanted, setWanted] = useState<Kind>(params.get("kind") === "gpu" ? "gpu" : "cpu");
   const kind: Kind = wanted === "gpu" ? (has.gpu ? "gpu" : "cpu") : (has.cpu || !has.gpu ? "cpu" : "gpu");
   const [device, setDevice] = useState<string | null>(params.get("device"));
+  const [all, setAll] = useState(params.get("frames") === "all");   // also library code without names
 
   if (services.data && !names.length) return <Empty />;
   return (
@@ -56,6 +57,10 @@ export function Profiling({ ctx, params }: { ctx: Ctx; params: URLSearchParams }
               ))}
             </div>
           )}
+          <label className="faint" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}
+                 title="Library code the server has no names for (shown as file+offset). Hidden, its time counts toward the function that called it.">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> unnamed library code
+          </label>
           <select className="select" value={service ?? ""} onChange={(e) => { setPicked(e.target.value); setDevice(null); }} aria-label="Service">
             {names.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
@@ -63,8 +68,8 @@ export function Profiling({ ctx, params }: { ctx: Ctx; params: URLSearchParams }
       {services.error && <div className="form-error" role="alert">{services.error}</div>}
       {service && kind === "gpu" && tab !== "compare" &&
         <Devices w={w} k={key} service={service} device={device} onDevice={setDevice} />}
-      {service && tab !== "compare" && <Current ctx={ctx} w={w} k={key} service={service} tab={tab} kind={kind} device={device} />}
-      {service && tab === "compare" && <Compare w={w} k={key} service={service} kind={kind} device={device} />}
+      {service && tab !== "compare" && <Current ctx={ctx} w={w} k={key} service={service} tab={tab} kind={kind} device={device} all={all} />}
+      {service && tab === "compare" && <Compare w={w} k={key} service={service} kind={kind} device={device} all={all} />}
       <p className="faint" style={{ margin: "8px 2px" }}>
         Beta: CPU profiles from OpenTelemetry's eBPF profiler, about 20 samples a second per CPU. Java, Python, Node.js, Ruby, PHP,
         .NET and the kernel show function names; native code without symbols on the host (C, C++, Rust, Go) shows as file+offset for now.
@@ -121,11 +126,12 @@ function Devices({ w, k, service, device, onDevice }: { w: Window; k: string; se
   );
 }
 
-function Current({ ctx, w, k, service, tab, kind, device }: { ctx: Ctx; w: Window; k: string; service: string; tab: Tab;
-                   kind: Kind; device: string | null }) {
+function Current({ ctx, w, k, service, tab, kind, device, all }: { ctx: Ctx; w: Window; k: string; service: string; tab: Tab;
+                   kind: Kind; device: string | null; all: boolean }) {
   const q = useLoad((signal) => sql({ sql: stacksSql(service, kind, device), ...w, services: [service] }, { signal }),
                     `cur${k}|${service}|${kind}|${device ?? ""}`);
-  const rows = useMemo(() => (q.data ? toStacks(q.data) : []), [q.data]);
+  const raw = useMemo(() => (q.data ? toStacks(q.data) : []), [q.data]);
+  const rows = useMemo(() => (all ? raw : namedOnly(raw)), [raw, all]);
   const total = totalSamples(rows), ns = rows.reduce((s, r) => s + r.cpu_ns, 0);
   const minutes = (Date.parse(w.end) - Date.parse(w.start)) / 60_000;
   const kernels = new Set(rows.map((r) => r.frames[r.frames.length - 1])).size;
@@ -149,7 +155,7 @@ function Current({ ctx, w, k, service, tab, kind, device }: { ctx: Ctx; w: Windo
       {rows.length > 0 && <p style={{ margin: "8px 2px" }}><b>{summary(rows, kind)}</b></p>}
       <Loads q={q} empty={!rows.length} height={320}>
         {() => tab === "flame"
-          ? <Flame key={service + kind + (device ?? "") + ctx.tick} rows={rows} kind={kind} />
+          ? <Flame key={service + kind + (device ?? "") + String(all) + ctx.tick} rows={rows} kind={kind} />
           : <TopTable rows={rows} kind={kind} />}
       </Loads>
     </>
@@ -210,14 +216,15 @@ function TopTable({ rows, kind }: { rows: StackRow[]; kind: Kind }) {
   );
 }
 
-function Compare({ w, k, service, kind, device }: { w: Window; k: string; service: string; kind: Kind; device: string | null }) {
+function Compare({ w, k, service, kind, device, all }: { w: Window; k: string; service: string; kind: Kind; device: string | null;
+                   all: boolean }) {
   const len = Date.parse(w.end) - Date.parse(w.start);
   const before = { start: new Date(Date.parse(w.start) - len).toISOString(), end: w.start };
   const id = `${service}|${kind}|${device ?? ""}`;
   const a = useLoad((signal) => sql({ sql: stacksSql(service, kind, device), ...before, services: [service] }, { signal }), `a${k}|${id}`);
   const b = useLoad((signal) => sql({ sql: stacksSql(service, kind, device), ...w, services: [service] }, { signal }), `b${k}|${id}`);
-  const ra = useMemo(() => (a.data ? toStacks(a.data) : []), [a.data]);
-  const rb = useMemo(() => (b.data ? toStacks(b.data) : []), [b.data]);
+  const ra = useMemo(() => (a.data ? (all ? toStacks(a.data) : namedOnly(toStacks(a.data))) : []), [a.data, all]);
+  const rb = useMemo(() => (b.data ? (all ? toStacks(b.data) : namedOnly(toStacks(b.data))) : []), [b.data, all]);
   const diff = useMemo(() => diffFunctions(ra, rb).slice(0, 100), [ra, rb]);
   const both = { data: a.data && b.data ? {} : null, error: a.error || b.error, loading: a.loading || b.loading };
   const totals = { before: totalSamples(ra), after: totalSamples(rb) };
