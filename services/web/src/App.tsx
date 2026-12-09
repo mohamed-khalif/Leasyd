@@ -57,11 +57,11 @@ export const preloadPage = (hash: string) =>
 
 /** range: the time range; tick: bumped by Refresh; now: the page's one "now" (epoch ms) that its
  *  windows end at, set when the range changes, on Refresh and on opening a page. */
-/** Profiling's two views: CPU profiles (#/profiling) and GPUs (#/profiling/gpus). */
+/** Profiling's two views: CPU and GPU profiles (#/profiling) and GPUs (#/profiling/gpus). */
 function ProfilingViews({ active }: { active: "cpu" | "gpus" }) {
   return (
     <div className="tabs page-views" role="tablist" aria-label="Profiling">
-      <a href="#/profiling" role="tab" aria-selected={active === "cpu"} className={active === "cpu" ? "on" : undefined}>CPU profiles</a>
+      <a href="#/profiling" role="tab" aria-selected={active === "cpu"} className={active === "cpu" ? "on" : undefined}>Profiles</a>
       <a href="#/profiling/gpus" role="tab" aria-selected={active === "gpus"} className={active === "gpus" ? "on" : undefined}>GPUs</a>
     </div>
   );
@@ -177,7 +177,7 @@ export function App() {
     crumb = ["Profiling", "GPUs"];
   } else if (path.startsWith("/profiling")) {
     page = <><ProfilingViews active="cpu" /><Profiling key={query ?? ""} ctx={ctx} params={params} /></>;   // ?service= or ?tab= opens fresh
-    crumb = ["Profiling", "CPU profiles"];
+    crumb = ["Profiling", "Profiles"];
   } else if (path.startsWith("/kubernetes")) {
     page = <Kubernetes key={query ?? ""} ctx={ctx} params={params} />;
     crumb = ["Infrastructure", "Kubernetes"];

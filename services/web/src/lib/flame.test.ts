@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, diffFunctions, diffSummary, layout, nodeAt, stacksSql, summary, topFunctions, type StackRow } from "./flame";
+import { buildTree, byDevice, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
+  type StackRow } from "./flame";
 
 const row = (frames: string, samples: number): StackRow => ({ frames: frames.split(" "), samples, cpu_ns: samples * 50e6 });
 const A: StackRow[] = [row("main handle compute", 60), row("main handle db.query", 30), row("main gc", 10)];
@@ -64,4 +65,36 @@ test("the comparison names the function that grew", () => {
 
 test("the service name is one SQL string", () => {
   assert.match(stacksSql("a'b"), /service = 'a''b'/);
+});
+
+// GPU: "samples" holds kernel nanoseconds; the leaf frame is the CUDA kernel, the one above it launched it.
+const G = [
+  { device: "0", ...row("main train forward matmul gemm_kernel", 90) },
+  { device: "0", ...row("main train backward relu_backward_kernel", 10) },
+  { device: "1", ...row("main train forward matmul gemm_kernel", 15) },
+  { device: "1", ...row("main train backward relu_backward_kernel", 5) },
+];
+
+test("GPU time per device names the top launcher and kernel", () => {
+  assert.deepEqual(byDevice([...G].reverse()), [
+    { device: "0", ns: 100, topLauncher: "matmul", topKernel: "gemm_kernel" },
+    { device: "1", ns: 20, topLauncher: "matmul", topKernel: "gemm_kernel" },
+  ]);
+  assert.deepEqual(byDevice([{ device: "10", ...row("k", 1) }, { device: "2", ...row("k", 1) }]).map((d) => d.device), ["2", "10"]);
+});
+
+test("the GPU summary says which kernel and who launched it", () => {
+  assert.equal(summary(G, "gpu"), "88% of the GPU time went to gemm_kernel, mostly launched from matmul.");
+  assert.equal(summary(A), "60% of the CPU time went to compute, mostly called from handle.");
+});
+
+test("GPU queries read gpu_kernel_time, one device when asked", () => {
+  const all = stacksSql("trainer", "gpu");
+  assert.match(all, /profile_type = 'gpu_kernel_time'/);
+  assert.doesNotMatch(all, /gpu\.device/);
+  assert.match(stacksSql("trainer", "gpu", "1"), /resource_attributes\['gpu\.device'\] = '1'/);
+  assert.match(stacksSql("trainer", "gpu", "x' OR 1=1 --"), /= 'x'' OR 1=1 --'/);
+  assert.doesNotMatch(stacksSql("trainer", "cpu", "1"), /gpu\.device/);
+  assert.match(deviceStacksSql("trainer"), /^SELECT resource_attributes\['gpu\.device'\] AS device, frames/);
+  assert.match(SERVICES_SQL, /FILTER \(WHERE profile_type = 'gpu_kernel_time'\) AS gpu_ns/);
 });

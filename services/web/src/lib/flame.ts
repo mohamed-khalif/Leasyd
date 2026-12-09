@@ -1,9 +1,19 @@
-// CPU profiles (the profiles table: one row per stack, frames root first) -> what the Profiling page
-// shows: a flame graph's tree, the functions that use the CPU, a plain-language summary, and how two
-// time ranges differ. Pure functions; the page runs the SQL.
+// Profiles (the profiles table: one row per stack, frames root first) -> what the Profiling page
+// shows: a flame graph's tree, the functions that use the CPU or the GPU, a plain-language summary,
+// and how two time ranges differ. Pure functions; the page runs the SQL.
+//
+// Two kinds: CPU (profile_type 'cpu': value = samples, weight_ns = CPU time) and GPU (Leasyd's GPU
+// profiler, profile_type 'gpu_kernel_time': each GPU kernel as the leaf under the CPU stack that
+// launched it, value = weight_ns = nanoseconds the kernel ran, and the device in gpu.device). Every
+// function below works on StackRow.samples, which for GPU rows is GPU nanoseconds.
 import { sqlString } from "./sql";
 
 export type StackRow = { frames: string[]; samples: number; cpu_ns: number };
+
+export type Kind = "cpu" | "gpu";
+export const PROFILE_TYPE: Record<Kind, string> = { cpu: "cpu", gpu: "gpu_kernel_time" };
+/** What the kind's time is called in sentences ("of the CPU time"). */
+export const KIND_WORD: Record<Kind, string> = { cpu: "CPU", gpu: "GPU" };
 
 export type FlameNode = { name: string; total: number; self: number; children: FlameNode[] };
 
@@ -82,8 +92,9 @@ export function topFunctions(rows: StackRow[]): FnRow[] {
 
 export const totalSamples = (rows: StackRow[]) => rows.reduce((s, r) => s + (r.samples > 0 ? r.samples : 0), 0);
 
-/** One or two sentences a person can act on: where most of the CPU went, and from where it was called. */
-export function summary(rows: StackRow[]): string {
+/** One or two sentences a person can act on: where most of the CPU (or GPU) time went, and from where
+ *  it was called (for the GPU: the function that launched the kernel). */
+export function summary(rows: StackRow[], kind: Kind = "cpu"): string {
   const total = totalSamples(rows);
   if (!total) return "";
   const [top] = topFunctions(rows);
@@ -94,8 +105,9 @@ export function summary(rows: StackRow[]): string {
     if (n >= 2 && r.frames[n - 1] === top.name) callers.set(r.frames[n - 2], (callers.get(r.frames[n - 2]) ?? 0) + r.samples);
   }
   const caller = [...callers.entries()].sort((a, b) => b[1] - a[1])[0];
-  const from = caller && caller[1] / top.self >= 0.5 ? `, mostly called from ${caller[0]}` : "";
-  return `${share}% of the CPU time went to ${top.name}${from}.`;
+  const verb = kind === "gpu" ? "launched" : "called";
+  const from = caller && caller[1] / top.self >= 0.5 ? `, mostly ${verb} from ${caller[0]}` : "";
+  return `${share}% of the ${KIND_WORD[kind]} time went to ${top.name}${from}.`;
 }
 
 export type DiffRow = { name: string; before: number; after: number; delta: number };
@@ -117,25 +129,57 @@ export function diffFunctions(a: StackRow[], b: StackRow[], minShare = 0.005): D
 }
 
 /** A one-line verdict on a comparison: the function whose share changed most, if it changed noticeably. */
-export function diffSummary(rows: DiffRow[], total: { before: number; after: number }): string {
+export function diffSummary(rows: DiffRow[], total: { before: number; after: number }, kind: Kind = "cpu"): string {
   if (!total.before || !total.after) return "";
+  const k = KIND_WORD[kind];
   const top = [...rows].sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta))[0];
-  if (!top || Math.abs(top.delta) < 0.02) return "No function's share of the CPU changed by more than 2 points.";
+  if (!top || Math.abs(top.delta) < 0.02) return `No function's share of the ${k} changed by more than 2 points.`;
   const pct = (v: number) => Math.round(v * 100), pts = pct(Math.abs(top.delta));
-  if (top.delta > 0 && top.before < 0.005) return `New in this range: ${top.name} now takes ${pct(top.after)}% of the CPU time.`;
-  if (top.delta < 0 && top.after < 0.005) return `${top.name} took ${pct(top.before)}% of the CPU time before and almost none now.`;
-  return `${top.name} went from ${pct(top.before)}% to ${pct(top.after)}% of the CPU time (${top.delta > 0 ? "+" : "−"}${pts} points).`;
+  if (top.delta > 0 && top.before < 0.005) return `New in this range: ${top.name} now takes ${pct(top.after)}% of the ${k} time.`;
+  if (top.delta < 0 && top.after < 0.005) return `${top.name} took ${pct(top.before)}% of the ${k} time before and almost none now.`;
+  return `${top.name} went from ${pct(top.before)}% to ${pct(top.after)}% of the ${k} time (${top.delta > 0 ? "+" : "−"}${pts} points).`;
 }
 
-/** SQL for one service's CPU stacks in a range (the range itself is the query's start and end). */
-export function stacksSql(service: string, limit = 5000): string {
+/** SQL for one service's stacks in a range (the range itself is the query's start and end): CPU, or
+ *  GPU time, optionally on one GPU device. */
+export function stacksSql(service: string, kind: Kind = "cpu", device: string | null = null, limit = 5000): string {
+  const dev = kind === "gpu" && device != null ? ` AND resource_attributes['gpu.device'] = ${sqlString(device)}` : "";
   return `SELECT frames, sum(value) AS samples, sum(weight_ns) AS cpu_ns FROM profiles
-WHERE service = ${sqlString(service)} AND profile_type = 'cpu'
+WHERE service = ${sqlString(service)} AND profile_type = '${PROFILE_TYPE[kind]}'${dev}
 GROUP BY frames ORDER BY samples DESC LIMIT ${limit}`;
 }
 
-export const SERVICES_SQL = `SELECT service, sum(value) AS samples FROM profiles WHERE profile_type = 'cpu'
-GROUP BY service ORDER BY samples DESC LIMIT 500`;
+/** Services with profiles: CPU samples, and GPU time when the GPU profiler runs. */
+export const SERVICES_SQL = `SELECT service, sum(value) FILTER (WHERE profile_type = 'cpu') AS samples,
+  sum(weight_ns) FILTER (WHERE profile_type = 'gpu_kernel_time') AS gpu_ns
+FROM profiles WHERE profile_type IN ('cpu', 'gpu_kernel_time')
+GROUP BY service ORDER BY samples DESC NULLS LAST, gpu_ns DESC LIMIT 500`;
+
+/** Per GPU device: its share of the GPU time and the function behind most of it (the kernel's
+ *  launcher), from rows that each carry their device. */
+export type DeviceRow = { device: string; ns: number; topLauncher: string | null; topKernel: string | null };
+export function byDevice(rows: (StackRow & { device: string })[]): DeviceRow[] {
+  const out = new Map<string, { ns: number; launch: Map<string, number>; kernel: Map<string, number> }>();
+  for (const r of rows) {
+    if (!(r.samples > 0) || !r.frames.length) continue;
+    let d = out.get(r.device);
+    if (!d) out.set(r.device, (d = { ns: 0, launch: new Map(), kernel: new Map() }));
+    d.ns += r.samples;
+    const kernel = r.frames[r.frames.length - 1], launcher = r.frames.length >= 2 ? r.frames[r.frames.length - 2] : null;
+    d.kernel.set(kernel, (d.kernel.get(kernel) ?? 0) + r.samples);
+    if (launcher) d.launch.set(launcher, (d.launch.get(launcher) ?? 0) + r.samples);
+  }
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+  return [...out.entries()].map(([device, d]) => ({ device, ns: d.ns, topLauncher: top(d.launch), topKernel: top(d.kernel) }))
+    .sort((a, b) => a.device.localeCompare(b.device, undefined, { numeric: true }));
+}
+
+/** One service's GPU stacks with their device, for byDevice. */
+export function deviceStacksSql(service: string, limit = 5000): string {
+  return `SELECT resource_attributes['gpu.device'] AS device, frames, sum(value) AS samples, sum(weight_ns) AS cpu_ns FROM profiles
+WHERE service = ${sqlString(service)} AND profile_type = 'gpu_kernel_time'
+GROUP BY device, frames ORDER BY samples DESC LIMIT ${limit}`;
+}
 
 /** A stable colour for a frame: by kind (kernel, native without symbols, runtime) and name. */
 export function frameColor(name: string): string {
