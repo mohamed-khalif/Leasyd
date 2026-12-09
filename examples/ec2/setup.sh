@@ -39,8 +39,8 @@ OBI_VERSION="${OBI_VERSION:-v0.14.0}"
 PROFILER_VERSION="0.166.0"     # OpenTelemetry Collector for eBPF profiling (otelcol-ebpf-profiler), pinned:
 PROFILER_SHA256_amd64="d0f999c721d8a3bc8a6f20f822c510fca8cfc40231f497dd09d7d65b7c470bd6"
 PROFILER_SHA256_arm64="824e0d1c37bde12915a0b4b37666aaae7e7764fc33fef63341fde28097a3a900"
-GPU_PROFILER_VERSION="2026.12.09-3"   # Leasyd's GPU profiler (github.com/mohamed-khalif/leasyd-profiler), pinned:
-GPU_PROFILER_SHA256_amd64="a55e409ac22547320c63f95dcaea26060453dbcd0208a85d97bb659f3acbfb33"
+GPU_PROFILER_VERSION="2026.12.09-4"   # Leasyd's GPU profiler (github.com/mohamed-khalif/leasyd-profiler), pinned:
+GPU_PROFILER_SHA256_amd64="5646f9cc8b0e46c30bef2c833a610e95065e83cb86e757ff0c479a0b3a3182a1"
 GPU_LIB=/opt/leasyd/gpu/libparcagpucupti.so
 INSTALL_BASE="${LEASYD_INSTALL_BASE:-https://app.leasyd.com/install}"
 SAMPLE_APP=false GPU=false EBPF=true EBPF_TRACES=10 PROFILING=false
@@ -250,26 +250,13 @@ if $GPU_PROFILING; then
     systemctl stop leasyd-profiler >/dev/null 2>&1 || true
     install -m 755 "$d/leasyd-gpu-profiler/leasyd-gpu-profiler" /usr/local/bin/
     install -m 755 "$d/leasyd-gpu-profiler/libparcagpucupti.so" "$GPU_LIB"
+    # NVIDIA's CUPTI 12 and 13 (unmodified, NVIDIA's licence in licenses/): the library loads the one
+    # that suits the driver and GPUs.
+    install -m 644 "$d/leasyd-gpu-profiler/libcupti.so.12" "$d/leasyd-gpu-profiler/libcupti.so.13" /opt/leasyd/gpu/
     rm -rf /opt/leasyd/gpu/licenses && cp -r "$d/leasyd-gpu-profiler/licenses" "$d/leasyd-gpu-profiler/README.txt" /opt/leasyd/gpu/
     rm -rf "$d"
     echo "$GPU_PROFILER_VERSION" > /etc/leasyd/gpu-profiler.version
   fi
-  # The library needs NVIDIA's CUPTI (12 or 13), which Leasyd can't ship: copy this server's own, from
-  # its CUDA toolkit or a pip-installed PyTorch, next to it; the library picks the one the driver suits.
-  find_cupti() {   # the newest libcupti.so.<major>* on this server, or nothing
-    { ls /usr/local/cuda*/extras/CUPTI/lib64/libcupti.so."$1"* /usr/local/cuda*/lib64/libcupti.so."$1"* \
-         /usr/lib/x86_64-linux-gnu/libcupti.so."$1"* 2>/dev/null || true
-      find /usr/local/lib /usr/lib /opt /home /root -xdev -type f \( -path "*/nvidia/cuda_cupti/lib/libcupti.so.$1*" \
-         -o -path "*/nvidia/cu$1/lib/libcupti.so.$1*" -o -path "*/triton/backends/nvidia/lib/cupti*/libcupti.so.$1*" \) \
-         2>/dev/null | grep -v '^/opt/leasyd/' || true
-    } | grep -E "/libcupti\.so\.$1(\.[0-9.]*)?$" | awk -F/ '{print $NF"\t"$0}' | sort -V | tail -1 | cut -f2 || true
-  }
-  rm -f /opt/leasyd/gpu/libcupti.so.*
-  CUPTI_FOUND=""
-  for m in 12 13; do
-    c="$(find_cupti "$m")"
-    if [[ -n "$c" ]]; then cp -L "$c" "/opt/leasyd/gpu/libcupti.so.$m"; CUPTI_FOUND="${CUPTI_FOUND} $m ($c)"; fi
-  done
   # The key stays in the service's environment file (readable by root only), never on its command line.
   ( umask 077; cat > /etc/leasyd/profiler.env <<CONF
 LEASYD_ENDPOINT=${LEASYD_ENDPOINT}
@@ -472,19 +459,13 @@ if systemctl is-active --quiet otelcol-contrib; then
   if $PROFILING; then
     if systemctl is-active --quiet leasyd-profiler; then
       echo "Profiling: flame graphs on Leasyd > Profiling within a couple of minutes (log: sudo journalctl -u leasyd-profiler -f)"
-      if $GPU_PROFILING && [[ -z "$CUPTI_FOUND" ]]; then
+      if $GPU_PROFILING; then
         echo
-        echo "!! GPU profiling is not ready: no NVIDIA CUPTI on this server (it comes with the CUDA toolkit and with" >&2
-        echo "   PyTorch). Install one of them, then run this script again; until then only CPU profiles are sent." >&2
-      elif $GPU_PROFILING; then
-        echo
-        echo "GPU profiling (NVIDIA CUPTI${CUPTI_FOUND}):"
         echo "start your CUDA programs with the GPU profiler's library, then pick \"GPU time\" on Leasyd > Profiling:"
         echo "  on this server:   export CUDA_INJECTION64_PATH=${GPU_LIB}    (then start the program)"
         echo "  a systemd unit:   Environment=CUDA_INJECTION64_PATH=${GPU_LIB}"
         echo "  in Docker:        docker run -v /opt/leasyd/gpu:/opt/leasyd/gpu:ro -e CUDA_INJECTION64_PATH=${GPU_LIB} ..."
-        echo "  Programs already running keep going unprofiled on the GPU until restarted. After installing a new"
-        echo "  CUDA or PyTorch version, run this script again."
+        echo "  Programs already running keep going unprofiled on the GPU until restarted."
       fi
     else
       echo "!! The profiler did not start; see: sudo journalctl -u leasyd-profiler -n 50" >&2
