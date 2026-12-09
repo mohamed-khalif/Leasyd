@@ -1,0 +1,77 @@
+# Leasyd for Kubernetes: turns GPU profiling on in GPU pods automatically. A mutating admission webhook
+# (the GPU profiler's own binary in its webhook mode) adds, to each container that requests an NVIDIA
+# GPU, CUDA_INJECTION64_PATH and a read-only mount of the node's /opt/leasyd/gpu, where the GPU profiler
+# DaemonSet (gpu-profiler.yaml) keeps the CUDA library. Pods created before it keep running unprofiled
+# on the GPU until they restart.
+#   Opt a pod out: label leasyd.com/gpu-profiling: "false". Opt in one that requests no GPU: "true".
+# It never blocks a pod: failurePolicy Ignore, and it allows anything it can't read unchanged.
+# Applied by leasyd-k8s.sh --profiling --gpu, which creates the TLS Secret leasyd-gpu-webhook-tls and fills
+# in __CA_BUNDLE__, __BASE__, __VERSION__, __SHA256__ and __CONFIG_HASH__.
+apiVersion: v1
+kind: Service
+metadata: { name: leasyd-gpu-webhook, namespace: leasyd }
+spec:
+  selector: { app.kubernetes.io/name: leasyd-gpu-webhook }
+  ports: [{ port: 443, targetPort: 8443 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: leasyd-gpu-webhook, namespace: leasyd, labels: { app.kubernetes.io/name: leasyd-gpu-webhook } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: leasyd-gpu-webhook } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: leasyd-gpu-webhook }
+      annotations: { leasyd.com/config: "__CONFIG_HASH__" }
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: { kubernetes.io/arch: amd64 }
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      initContainers:
+        - name: fetch
+          image: alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              f=leasyd-gpu-profiler___VERSION___linux_amd64.tar.gz
+              wget -q -O /pkg/p.tgz "__BASE__/profiler/$f"
+              echo "__SHA256__  /pkg/p.tgz" | sha256sum -c -s || { echo "the GPU profiler download didn't match its checksum" >&2; exit 1; }
+              tar -xzf /pkg/p.tgz -C /pkg leasyd-gpu-profiler/leasyd-gpu-profiler && rm /pkg/p.tgz
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: pkg, mountPath: /pkg }]
+      containers:
+        - name: webhook
+          image: alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+          command: ["/pkg/leasyd-gpu-profiler/leasyd-gpu-profiler"]
+          args: ["--gpu-webhook-address=:8443", "--gpu-webhook-tls-dir=/tls"]
+          ports: [{ containerPort: 8443 }]
+          readinessProbe: { tcpSocket: { port: 8443 }, periodSeconds: 5 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: pkg, mountPath: /pkg, readOnly: true }
+            - { name: tls, mountPath: /tls, readOnly: true }
+      volumes:
+        - { name: pkg, emptyDir: {} }
+        - { name: tls, secret: { secretName: leasyd-gpu-webhook-tls } }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata: { name: leasyd-gpu-profiling }
+webhooks:
+  - name: gpu-profiling.leasyd.com
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Ignore          # if the webhook is down, pods start as they are
+    timeoutSeconds: 5
+    reinvocationPolicy: Never
+    clientConfig:
+      service: { name: leasyd-gpu-webhook, namespace: leasyd, path: /mutate, port: 443 }
+      caBundle: "__CA_BUNDLE__"
+    rules:
+      - { operations: ["CREATE"], apiGroups: [""], apiVersions: ["v1"], resources: ["pods"], scope: Namespaced }
+    namespaceSelector:
+      matchExpressions: [{ key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "leasyd"] }]

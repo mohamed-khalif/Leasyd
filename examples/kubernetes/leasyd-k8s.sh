@@ -55,6 +55,7 @@ done
 if $UNINSTALL; then
   for r in leasyd-agent leasyd-cluster leasyd-dcgm; do helm uninstall "$r" -n "$NS" 2>/dev/null || true; done
   kubectl delete clusterrolebinding,clusterrole leasyd-ebpf leasyd-profiler leasyd-gpu-profiler --ignore-not-found >/dev/null
+  kubectl delete mutatingwebhookconfiguration leasyd-gpu-profiling --ignore-not-found >/dev/null
   kubectl label nodes --all leasyd.com/gpu-profiling- >/dev/null 2>&1 || true
   kubectl delete namespace "$NS" --ignore-not-found
   echo "Leasyd removed from this cluster"
@@ -72,7 +73,7 @@ here="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
 fetch() {   # the values files: next to this script when run from a checkout, else from Leasyd
   if [[ -n "$here" && -f "$here/$1" ]]; then cp "$here/$1" "$tmp/$1"; else curl -fsSL "$BASE/$1" -o "$tmp/$1"; fi
 }
-for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml profiler.yaml gpu-profiler.yaml; do fetch "$f"; done
+for f in agent.yaml cluster.yaml dcgm-exporter.yaml dcgm-counters.csv ebpf.yaml profiler.yaml gpu-profiler.yaml gpu-webhook.yaml; do fetch "$f"; done
 
 echo "== namespace $NS and the API key Secret"
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -136,6 +137,40 @@ else
   kubectl delete -f "$tmp/ebpf.yaml" --ignore-not-found >/dev/null 2>&1 || true
 fi
 
+# The GPU profiling webhook: adds the GPU profiler's library to GPU pods as they're created. Its TLS
+# certificate (a CA of its own, 10 years) lives in the Secret leasyd-gpu-webhook-tls and is reused on re-runs.
+gpu_webhook_ok=false
+gpu_webhook() {
+  local d="$tmp/tls"; mkdir -p "$d"
+  if kubectl -n "$NS" get secret leasyd-gpu-webhook-tls >/dev/null 2>&1; then
+    kubectl -n "$NS" get secret leasyd-gpu-webhook-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > "$d/ca.crt"
+  elif command -v openssl >/dev/null; then
+    local svc="leasyd-gpu-webhook.$NS.svc"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=leasyd-gpu-webhook-ca" \
+      -keyout "$d/ca.key" -out "$d/ca.crt" 2>/dev/null &&
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=$svc" -keyout "$d/tls.key" -out "$d/tls.csr" 2>/dev/null &&
+    printf 'subjectAltName=DNS:%s,DNS:leasyd-gpu-webhook.%s\nextendedKeyUsage=serverAuth\n' "$svc" "$NS" > "$d/ext" &&
+    openssl x509 -req -in "$d/tls.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial -days 3650 \
+      -extfile "$d/ext" -out "$d/tls.crt" 2>/dev/null &&
+    kubectl -n "$NS" create secret generic leasyd-gpu-webhook-tls \
+      --from-file="$d/tls.crt" --from-file="$d/tls.key" --from-file="$d/ca.crt" >/dev/null || return 0
+  else
+    echo "!! openssl isn't installed here, so GPU pods won't get profiling automatically: add the lines below to them" >&2
+    return 0
+  fi
+  [[ -s "$d/ca.crt" ]] || return 0
+  sed -e "s#__CA_BUNDLE__#$(base64 < "$d/ca.crt" | tr -d '\n')#" -e "s#__BASE__#${BASE%/kubernetes}#" \
+      -e "s#__VERSION__#$GPU_PROFILER_VERSION#" -e "s#__SHA256__#$GPU_PROFILER_SHA256#" \
+      -e "s/__CONFIG_HASH__/$(sha256sum < "$tmp/gpu-webhook.yaml" | cut -c1-12)-$GPU_PROFILER_VERSION/" \
+      "$tmp/gpu-webhook.yaml" > "$tmp/gpu-webhook.out.yaml"
+  kubectl apply -f "$tmp/gpu-webhook.out.yaml" >/dev/null
+  if kubectl -n "$NS" rollout status deployment/leasyd-gpu-webhook --timeout 3m >/dev/null; then
+    gpu_webhook_ok=true
+  else
+    echo "!! the GPU profiling webhook didn't start: kubectl -n $NS logs -l app.kubernetes.io/name=leasyd-gpu-webhook --all-containers" >&2
+  fi
+}
+
 # GPU profiling: the x86_64 GPU nodes get the GPU profiler (CPU and GPU), labelled for it; the CPU
 # profiler keeps to the other nodes.
 gpu_prof_nodes=""
@@ -158,7 +193,10 @@ if [[ -n "$gpu_prof_nodes" ]]; then
   kubectl apply -f "$tmp/gpu-profiler.out.yaml" >/dev/null
   kubectl -n "$NS" rollout status daemonset/leasyd-gpu-profiler --timeout 5m >/dev/null ||
     echo "!! the GPU profiler didn't start on every GPU node: kubectl -n $NS logs -l app.kubernetes.io/name=leasyd-gpu-profiler --all-containers" >&2
+  gpu_webhook
 else
+  kubectl delete mutatingwebhookconfiguration leasyd-gpu-profiling --ignore-not-found >/dev/null
+  kubectl -n "$NS" delete deployment/leasyd-gpu-webhook service/leasyd-gpu-webhook secret/leasyd-gpu-webhook-tls --ignore-not-found >/dev/null
   kubectl delete -f "$tmp/gpu-profiler.yaml" --ignore-not-found >/dev/null 2>&1 || true
 fi
 
@@ -184,7 +222,13 @@ Apps in the cluster can send OpenTelemetry to their node's agent:
   OTEL_EXPORTER_OTLP_ENDPOINT=http://\$(NODE_IP):4318   (NODE_IP from the downward API: status.hostIP)
 Remove everything: bash leasyd-k8s.sh --uninstall
 EOF
-if [[ -n "$gpu_prof_nodes" ]]; then
+if $gpu_webhook_ok; then
+  cat <<'EOF'
+
+GPU profiling: new pods that request an NVIDIA GPU get it automatically; restart running ones to profile them.
+  Opt a pod out with the label leasyd.com/gpu-profiling: "false" (or in, for one without a GPU request: "true").
+EOF
+elif [[ -n "$gpu_prof_nodes" ]]; then
   cat <<'EOF'
 
 GPU profiling: add this to a GPU pod (its container spec and the pod's volumes), then restart it:

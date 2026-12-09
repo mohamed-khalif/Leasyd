@@ -69,7 +69,7 @@ aws s3 cp --only-show-errors "s3://${ARTIFACTS}/install/$f" "services/web/dist/i
 echo "${GPU_SHA}  services/web/dist/install/profiler/$f" | sha256sum -c --quiet || { echo "GPU profiler $f: checksum mismatch" >&2; exit 1; }
 mkdir -p services/web/dist/install/kubernetes     # leasyd-k8s.sh fetches its values files from here
 cp examples/kubernetes/leasyd-k8s.sh examples/kubernetes/agent.yaml examples/kubernetes/cluster.yaml \
-  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml examples/kubernetes/gpu-profiler.yaml services/web/dist/install/kubernetes/
+  examples/kubernetes/dcgm-exporter.yaml examples/kubernetes/dcgm-counters.csv examples/kubernetes/ebpf.yaml examples/kubernetes/profiler.yaml examples/kubernetes/gpu-profiler.yaml examples/kubernetes/gpu-webhook.yaml services/web/dist/install/kubernetes/
 cat > services/web/dist/config.json <<JSON
 { "region": "${AWS_DEFAULT_REGION}", "userPoolId": "$(out "$LOGINS" UserPoolId)",
   "clientId": "$(out "$LOGINS" AppClientId)", "apiBase": "", "ingestUrl": "$(out obs-phaseT2 IngestEndpoint)",
