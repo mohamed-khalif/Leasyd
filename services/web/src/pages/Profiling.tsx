@@ -11,7 +11,7 @@ import { Card, Tabs } from "../components/Charts";
 import { Loads, Panel } from "../components/Panel";
 import { RankTable } from "../components/RankTable";
 import { buildTree, byDevice, deviceStacksSql, diffFunctions, diffSummary, frameColor, KIND_WORD, layout, nodeAt,
-         SERVICES_SQL, stacksSql, summary, topFunctions, totalSamples, type Kind, type StackRow } from "../lib/flame";
+         SERVICES_SQL, demangle, stacksSql, summary, topFunctions, totalSamples, type Kind, type StackRow } from "../lib/flame";
 import { fmtDuration, fmtFixed, fmtNum, fmtPercent } from "../lib/format";
 import { useLoad } from "../useQuery";
 import { useRangeWindow } from "../useNow";
