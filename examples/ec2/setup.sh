@@ -21,6 +21,10 @@
 # flame graphs (Leasyd > Profiling). About 20 samples a second per CPU; no code change. Names follow
 # the process's OTEL_SERVICE_NAME, else its program. Linux 5.10+. Profiles are a beta signal in
 # OpenTelemetry, so this is beta in Leasyd too. Re-running without it turns profiling off.
+# --profiling with --gpu (x86_64): Leasyd's GPU profiler instead, CPU and GPU in one: also which
+# functions keep the GPUs busy (each CUDA kernel's GPU time under the code that launched it, per GPU).
+# Your CUDA program must be started with CUDA_INJECTION64_PATH=/opt/leasyd/gpu/libparcagpucupti.so
+# (the script prints how); programs started without it are profiled on the CPU only.
 #
 #   sudo LEASYD_API_KEY=obs_... bash setup.sh [--sample-app] [--gpu] [--profiling] [--ebpf-traces PERCENT|off] [--no-ebpf]
 #
@@ -35,6 +39,9 @@ OBI_VERSION="${OBI_VERSION:-v0.14.0}"
 PROFILER_VERSION="0.166.0"     # OpenTelemetry Collector for eBPF profiling (otelcol-ebpf-profiler), pinned:
 PROFILER_SHA256_amd64="d0f999c721d8a3bc8a6f20f822c510fca8cfc40231f497dd09d7d65b7c470bd6"
 PROFILER_SHA256_arm64="824e0d1c37bde12915a0b4b37666aaae7e7764fc33fef63341fde28097a3a900"
+GPU_PROFILER_VERSION="2026.12.09"   # Leasyd's GPU profiler (github.com/mohamed-khalif/leasyd-profiler), pinned:
+GPU_PROFILER_SHA256_amd64="30fb56dea033d591e889ca033459b027210c01d3efaab40d6b468a4ec2487d82"
+GPU_LIB=/opt/leasyd/gpu/libparcagpucupti.so
 INSTALL_BASE="${LEASYD_INSTALL_BASE:-https://app.leasyd.com/install}"
 SAMPLE_APP=false GPU=false EBPF=true EBPF_TRACES=10 PROFILING=false
 while [[ $# -gt 0 ]]; do
@@ -221,13 +228,55 @@ elif [[ -f /etc/systemd/system/leasyd-ebpf.service ]]; then
 fi
 
 if $PROFILING; then
-  echo "== CPU profiling: OpenTelemetry eBPF profiler ${PROFILER_VERSION} (every process on this server, no code change)"
+  $GPU && [[ $ARCH == amd64 ]] || echo "== CPU profiling: OpenTelemetry eBPF profiler ${PROFILER_VERSION} (every process on this server, no code change)"
   kmin=5.10; kver="$(uname -r | cut -d- -f1)"
   if [[ "$(printf '%s\n%s\n' "$kmin" "$kver" | sort -V | head -n1)" != "$kmin" ]]; then
     echo "!! Linux ${kver} is older than ${kmin}: profiling skipped" >&2; PROFILING=false
   fi
 fi
-if $PROFILING; then
+GPU_PROFILING=false
+if $PROFILING && $GPU; then
+  if [[ $ARCH == amd64 ]]; then GPU_PROFILING=true
+  else echo "!! GPU profiling needs x86_64 for now: CPU profiling only" >&2; fi
+fi
+if $GPU_PROFILING; then
+  echo "== CPU and GPU profiling: Leasyd GPU profiler ${GPU_PROFILER_VERSION}"
+  mkdir -p /etc/leasyd /opt/leasyd/gpu
+  if [[ ! -x /usr/local/bin/leasyd-gpu-profiler || "$(cat /etc/leasyd/gpu-profiler.version 2>/dev/null)" != "$GPU_PROFILER_VERSION" ]]; then
+    d="$(mktemp -d)"
+    curl -fsSL -o "$d/p.tgz" "${INSTALL_BASE}/profiler/leasyd-gpu-profiler_${GPU_PROFILER_VERSION}_linux_amd64.tar.gz"
+    echo "${GPU_PROFILER_SHA256_amd64}  $d/p.tgz" | sha256sum -c --quiet || { echo "!! the GPU profiler download didn't match its checksum" >&2; exit 1; }
+    tar -xzf "$d/p.tgz" -C "$d"
+    systemctl stop leasyd-profiler >/dev/null 2>&1 || true
+    install -m 755 "$d/leasyd-gpu-profiler/leasyd-gpu-profiler" /usr/local/bin/
+    install -m 755 "$d/leasyd-gpu-profiler/libparcagpucupti.so" "$GPU_LIB"
+    rm -rf /opt/leasyd/gpu/licenses && cp -r "$d/leasyd-gpu-profiler/licenses" "$d/leasyd-gpu-profiler/README.txt" /opt/leasyd/gpu/
+    rm -rf "$d"
+    echo "$GPU_PROFILER_VERSION" > /etc/leasyd/gpu-profiler.version
+  fi
+  # The key stays in the service's environment file (readable by root only), never on its command line.
+  ( umask 077; cat > /etc/leasyd/profiler.env <<CONF
+LEASYD_ENDPOINT=${LEASYD_ENDPOINT}
+LEASYD_PROFILER_HTTP_HEADERS=x-api-key=${LEASYD_API_KEY}
+CONF
+  )
+  chmod 600 /etc/leasyd/profiler.env
+  cat > /etc/systemd/system/leasyd-profiler.service <<'UNIT'
+[Unit]
+Description=Leasyd CPU and GPU profiler
+After=network-online.target
+[Service]
+EnvironmentFile=/etc/leasyd/profiler.env
+ExecStart=/usr/local/bin/leasyd-gpu-profiler --node=%H --remote-store-http-endpoint=${LEASYD_ENDPOINT} --http-address=127.0.0.1:7071
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now leasyd-profiler >/dev/null
+  systemctl restart leasyd-profiler
+elif $PROFILING; then
   mkdir -p /etc/leasyd
   if [[ ! -x /usr/local/bin/otelcol-ebpf-profiler || "$(cat /etc/leasyd/profiler.version 2>/dev/null)" != "$PROFILER_VERSION" ]]; then
     d="$(mktemp -d)"
@@ -407,6 +456,14 @@ if systemctl is-active --quiet otelcol-contrib; then
   if $PROFILING; then
     if systemctl is-active --quiet leasyd-profiler; then
       echo "Profiling: flame graphs on Leasyd > Profiling within a couple of minutes (log: sudo journalctl -u leasyd-profiler -f)"
+      if $GPU_PROFILING; then
+        echo
+        echo "GPU profiling: start your CUDA programs with the GPU profiler's library, then pick \"GPU time\" on Leasyd > Profiling:"
+        echo "  on this server:   export CUDA_INJECTION64_PATH=${GPU_LIB}    (then start the program)"
+        echo "  a systemd unit:   Environment=CUDA_INJECTION64_PATH=${GPU_LIB}"
+        echo "  in Docker:        docker run -v /opt/leasyd/gpu:/opt/leasyd/gpu:ro -e CUDA_INJECTION64_PATH=${GPU_LIB} ..."
+        echo "  Programs already running keep going unprofiled on the GPU until restarted."
+      fi
     else
       echo "!! The profiler did not start; see: sudo journalctl -u leasyd-profiler -n 50" >&2
     fi
