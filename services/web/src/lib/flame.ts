@@ -102,7 +102,8 @@ export function summary(rows: StackRow[], kind: Kind = "cpu"): string {
   const callers = new Map<string, number>();
   for (const r of rows) {
     const n = r.frames.length;
-    if (n >= 2 && r.frames[n - 1] === top.name) callers.set(r.frames[n - 2], (callers.get(r.frames[n - 2]) ?? 0) + r.samples);
+    const by = n >= 2 && r.frames[n - 1] === top.name ? (kind === "gpu" ? launcherOf(r.frames) : r.frames[n - 2]) : null;
+    if (by) callers.set(by, (callers.get(by) ?? 0) + r.samples);
   }
   const caller = [...callers.entries()].sort((a, b) => b[1] - a[1])[0];
   const verb = kind === "gpu" ? "launched" : "called";
@@ -165,7 +166,7 @@ export function byDevice(rows: (StackRow & { device: string })[]): DeviceRow[] {
     let d = out.get(r.device);
     if (!d) out.set(r.device, (d = { ns: 0, launch: new Map(), kernel: new Map() }));
     d.ns += r.samples;
-    const kernel = r.frames[r.frames.length - 1], launcher = r.frames.length >= 2 ? r.frames[r.frames.length - 2] : null;
+    const kernel = r.frames[r.frames.length - 1], launcher = launcherOf(r.frames);
     d.kernel.set(kernel, (d.kernel.get(kernel) ?? 0) + r.samples);
     if (launcher) d.launch.set(launcher, (d.launch.get(launcher) ?? 0) + r.samples);
   }
@@ -181,9 +182,19 @@ WHERE service = ${sqlString(service)} AND profile_type = 'gpu_kernel_time'
 GROUP BY device, frames ORDER BY samples DESC LIMIT ${limit}`;
 }
 
+/** A frame without a name: native code the host had no symbols for ("libtorch_cuda.so+0x4a21f0", "0x4a21f0"). */
+export const unnamed = (name: string) => /\+0x[0-9a-f]+$/.test(name) || /^0x[0-9a-f]+$/.test(name);
+
+/** Who launched a GPU kernel (the stack's leaf): the nearest named frame above it, skipping library code
+ *  without symbols (PyTorch's C++, the CUDA runtime), so it names the user's function. */
+export function launcherOf(frames: string[]): string | null {
+  for (let i = frames.length - 2; i >= 0; i--) if (!unnamed(frames[i])) return frames[i];
+  return null;
+}
+
 /** A stable colour for a frame: by kind (kernel, native without symbols, runtime) and name. */
 export function frameColor(name: string): string {
-  if (/\+0x[0-9a-f]+$/.test(name) || /^0x[0-9a-f]+$/.test(name)) return "var(--series-6)";   // native, no symbols
+  if (unnamed(name)) return "var(--series-6)";   // native, no symbols
   if (/^(do_syscall|entry_SYSCALL|__x64_sys|__arm64_sys|ksys_|vfs_|tcp_|ip_|sock_|schedule|page_fault|exc_page)/.test(name)) return "var(--series-4)";
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;

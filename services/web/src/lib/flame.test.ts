@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, byDevice, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
+import { buildTree, byDevice, launcherOf, deviceStacksSql, diffFunctions, diffSummary, layout, nodeAt, SERVICES_SQL, stacksSql, summary, topFunctions,
   type StackRow } from "./flame";
 
 const row = (frames: string, samples: number): StackRow => ({ frames: frames.split(" "), samples, cpu_ns: samples * 50e6 });
@@ -97,4 +97,13 @@ test("GPU queries read gpu_kernel_time, one device when asked", () => {
   assert.doesNotMatch(stacksSql("trainer", "cpu", "1"), /gpu\.device/);
   assert.match(deviceStacksSql("trainer"), /^SELECT resource_attributes\['gpu\.device'\] AS device, frames/);
   assert.match(SERVICES_SQL, /FILTER \(WHERE profile_type = 'gpu_kernel_time'\) AS gpu_ns/);
+});
+
+test("the launcher is the nearest named function, past library code without symbols", () => {
+  const f = "main train_step forward libtorch_cuda.so+0x4a21f0 libcudart.so+0x1f00 0x7f00 ampere_sgemm".split(" ");
+  assert.equal(launcherOf(f), "forward");
+  assert.equal(launcherOf(["libcudart.so+0x1f00", "k"]), null);
+  const rows = [{ device: "0", ...row(f.join(" "), 10) }];
+  assert.equal(byDevice(rows)[0].topLauncher, "forward");
+  assert.equal(summary(rows, "gpu"), "100% of the GPU time went to ampere_sgemm, mostly launched from forward.");
 });
