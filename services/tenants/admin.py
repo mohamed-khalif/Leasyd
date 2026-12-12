@@ -713,7 +713,55 @@ def sweep(context=None):
     except Exception as e:  # noqa: BLE001  a failed top-up mustn't stop the sweep
         pools = {"error": str(e)[:300]}
         print(json.dumps({"key_pool_refill_failed": pools["error"]}))
-    return {"expired_keys": expired, "purging": advanced, "deleted": finished, "key_pools": pools}
+    try:
+        notices = trial_notices()
+    except Exception as e:  # noqa: BLE001  nor a failed email
+        notices = {"error": str(e)[:300]}
+        print(json.dumps({"trial_notices_failed": notices["error"]}))
+    return {"expired_keys": expired, "purging": advanced, "deleted": finished, "key_pools": pools, "trial_notices": notices}
+
+
+TRIAL_WARN = timedelta(days=2)   # "your trial ends in 2 days"
+TRIAL_ENDED_LATE = timedelta(days=3)   # an "ended" email only this soon after the end (not for long-ended trials)
+
+
+def trial_notices():
+    """From the sweep: email a trial's owners when it ends within 2 days, and when it has ended. Each
+    is sent once per end date (the tenant record keeps the date it was sent for), so an extended trial
+    gets them again for its new end; a trial that ended long before this ran gets nothing."""
+    if not emails.enabled():
+        return []
+    now = _now()
+    sent = []
+    kw = dict(FilterExpression=Attr("pk").begins_with("tenant#") & Attr("status").eq("active") & Attr("trial_ends_at").exists())
+    while True:
+        page = tenants.scan(**kw)
+        for it in page["Items"]:
+            ends = it["trial_ends_at"]
+            if it.get("billing_status") in billing.BILLED_STATUSES:
+                continue
+            if ends <= _iso(now):
+                if ends < _iso(now - TRIAL_ENDED_LATE):
+                    continue
+                kind, field = "ended", "trial_ended_notice"
+            elif ends <= _iso(now + TRIAL_WARN):
+                kind, field = "ending", "trial_ending_notice"
+            else:
+                continue
+            try:    # claim it first: two sweeps at once send one email
+                tenants.update_item(Key={"pk": it["pk"]}, UpdateExpression="SET #f = :e",
+                                    ConditionExpression="attribute_not_exists(#f) OR #f <> :e",
+                                    ExpressionAttributeNames={"#f": field}, ExpressionAttributeValues={":e": ends})
+            except tenants.meta.client.exceptions.ConditionalCheckFailedException:
+                continue
+            company = it.get("company") or it["tenant"]
+            owners = [u["email"] for u in _users(it["tenant"]) if u.get("role", "owner") == "owner" and u.get("status") in ("active", "invited")]
+            for to in owners:
+                (emails.trial_ended if kind == "ended" else emails.trial_ending)(to, company, ends)
+            sent.append({"tenant": it["tenant"], "notice": kind, "to": len(owners)})
+        if "LastEvaluatedKey" not in page:
+            return sent
+        kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
 def retention_cutoff(now=None, days=None):

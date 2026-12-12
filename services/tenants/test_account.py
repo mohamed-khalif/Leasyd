@@ -37,6 +37,16 @@ def signup(acc, body, ip="203.0.113.7", via_cloudfront=False):
     return out["statusCode"], json.loads(out["body"])
 
 
+def confirm(acc, mail=None):  # noqa: F811
+    """Follows the link in the last confirmation email -> (status, answer)."""
+    import re
+    if mail is None:
+        from moto.ses.models import ses_backends
+        mail = ses_backends["123456789012"]["us-east-1"].sent_messages
+    link = re.search(r"#/signup\?verify=([A-Za-z0-9_-]+)", message(mail[-1])["text"])
+    return signup(acc, {"verify": link.group(1)})
+
+
 def app(acc, who, tenant, method="GET", path="", body=None):
     out = acc.handler({"resource": "/v1/app/account" + ("/{proxy+}" if path else ""), "httpMethod": method,
                        "pathParameters": {"proxy": path} if path else None, "body": json.dumps(body) if body else None,
@@ -46,12 +56,17 @@ def app(acc, who, tenant, method="GET", path="", body=None):
 
 def test_signup_to_signed_in_owner(acc, adm, mail):  # noqa: F811
     status, out = signup(acc, {"email": "Ana@Acme.com", "company": "Acme Inc."})
-    assert status == 202 and "Check your inbox" in out["message"]
+    assert status == 202 and "confirm your address" in out["message"]
+    # Nothing is made until she follows the link in the confirmation email.
+    assert acc.started == [] and [message(m)["subject"] for m in mail] == ["Confirm your email for Leasyd"]
+    assert message(mail[0])["to"] == ["ana@acme.com"] and "https://app.leasyd.com/#/signup?verify=" in message(mail[0])["text"]
+    status, out = confirm(acc, mail)
+    assert status == 202 and out["status"] == "confirmed"
     (job,) = acc.started
     assert job == {"action": "signup", "tenant": "acme-inc", "email": "ana@acme.com", "company": "Acme Inc."}
     adm.handler(job, CTX)                                    # obs-tenant-admin, in the background
     assert login("ana@acme.com")["custom:tenant"] == "acme-inc"
-    assert [message(m)["subject"] for m in mail] == ["Your Leasyd account is ready"]
+    assert [message(m)["subject"] for m in mail] == ["Confirm your email for Leasyd", "Your Leasyd account is ready"]
     # Her account: free plan, 1 GB a day, no keys yet; she's the owner.
     status, me = app(acc, "ana@acme.com", "acme-inc")
     assert status == 200 and me["company"] == "Acme Inc." and me["plan"] == "free"
@@ -101,6 +116,7 @@ def test_signup_never_tells_who_has_an_account_and_is_limited(acc, adm, mail, mo
     assert len(mail) == 1                                    # at most once an hour per address
     # A taken name gets a suffix; bots filling the hidden field get the same answer, nothing else.
     signup(acc, {"email": "x@acme.com", "company": "Acme"})
+    confirm(acc, mail)
     assert acc.started[-1]["tenant"].startswith("acme-") and len(acc.started[-1]["tenant"]) == 9
     assert signup(acc, {"email": "bot@spam.com", "company": "Spam", "website": "http://spam"})[0] == 202
     assert len(acc.started) == 1
@@ -115,6 +131,44 @@ def test_signup_never_tells_who_has_an_account_and_is_limited(acc, adm, mail, mo
     assert signup(acc, {"email": "p3@q.com", "company": "Pq"}, ip="192.0.2.10", via_cloudfront=True)[0] == 202
     monkeypatch.setattr(acc, "SIGNUPS_PER_DAY", 1)
     assert signup(acc, {"email": "p4@q.com", "company": "Pq"}, ip="192.0.2.11")[0] == 429
+
+
+def test_confirmation_link_works_once_and_expires(acc, adm, mail, monkeypatch):  # noqa: F811
+    signup(acc, {"email": "ana@acme.com", "company": "Acme"})
+    assert confirm(acc, mail)[1]["status"] == "confirmed"
+    status, out = confirm(acc, mail)                         # the same link again: nothing more is made
+    assert status == 400 and "already used" in out["error"] and len(acc.started) == 1
+    assert signup(acc, {"verify": "short"})[0] == 400
+    assert signup(acc, {"verify": "x" * 43})[0] == 400        # well-formed, but never sent
+    # A link older than 24 hours.
+    signup(acc, {"email": "bo@beta.com", "company": "Beta"})
+    later = acc._now() + acc.timedelta(hours=25)
+    monkeypatch.setattr(acc, "_now", lambda: later)
+    status, out = confirm(acc, mail)
+    assert status == 400 and "expired" in out["error"] and len(acc.started) == 1
+    # Only the token's hash is stored.
+    import re
+    token = re.search(r"verify=([A-Za-z0-9_-]+)", message(mail[-1])["text"]).group(1)
+    items = boto3.resource("dynamodb").Table("obs-tenants").scan()["Items"]
+    assert not any(token in json.dumps(it, default=str) for it in items)
+
+
+def test_confirmation_email_refused_says_so(acc, adm, mail, monkeypatch):  # noqa: F811
+    from botocore.exceptions import ClientError
+    def refuse(*a, **k):
+        raise ClientError({"Error": {"Code": "MessageRejected", "Message": "Email address is not verified."}}, "SendEmail")
+    real = acc.emails.confirm_signup
+    monkeypatch.setattr(acc.emails, "confirm_signup", refuse)
+    status, out = signup(acc, {"email": "ana@acme.com", "company": "Acme"})
+    assert status == 503 and "couldn't send the confirmation email" in out["error"] and acc.started == []
+    monkeypatch.setattr(acc.emails, "confirm_signup", real)
+    assert signup(acc, {"email": "ana@acme.com", "company": "Acme"})[0] == 202   # trying again isn't held back an hour
+
+
+def test_without_ses_the_account_is_made_at_once(acc, adm):  # noqa: F811
+    # No EMAIL_FROM: Cognito emails the temporary password, which proves the address.
+    status, out = signup(acc, {"email": "ana@acme.com", "company": "Acme"})
+    assert status == 202 and "temporary password" in out["message"] and acc.started[0]["tenant"] == "acme"
 
 
 def test_reserved_and_short_names(acc):
@@ -135,6 +189,7 @@ def test_trial_upgrade_and_extension(acc, adm, mail, monkeypatch):  # noqa: F811
         return real(usagePlanId=usagePlanId, keyId=keyId, keyType=keyType)
     monkeypatch.setattr(adm.apigw, "create_usage_plan_key", one_plan)
     signup(acc, {"email": "ana@acme.com", "company": "Acme"})
+    confirm(acc, mail)
     adm.handler(acc.started[-1], CTX)
     key = app(acc, "ana@acme.com", "acme", "POST", "keys", {"scope": "ingest"})[1]
     assert call(adm, "status", tenant="acme")["keys"][0]["plan"] == "free"
@@ -154,6 +209,8 @@ def test_trial_upgrade_and_extension(acc, adm, mail, monkeypatch):  # noqa: F811
 
 def _owner_and_member(acc, adm):  # noqa: F811
     signup(acc, {"email": "ana@acme.com", "company": "Acme"})
+    if not acc.started:                                      # SES on: the link in the confirmation email first
+        confirm(acc)
     adm.handler(acc.started.pop(), CTX)
     app(acc, "ana@acme.com", "acme", "POST", "users", {"email": "bo@acme.com"})
 

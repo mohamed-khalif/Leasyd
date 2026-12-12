@@ -112,11 +112,23 @@ export const sql = (q: { sql: string; start: string; end: string; services?: str
 
 export const me = () => call<{ tenant: string; email: string }>("/v1/app/me");
 
-/** Public: self-service sign-up. The account is made in the background; its owner is emailed. */
-export async function signup(email: string, company: string, website = ""): Promise<void> {
+/** Public: self-service sign-up. Leasyd emails a link to confirm the address (or, without its own
+ *  email, makes the account at once and emails a temporary password). -> what to tell the person. */
+export async function signup(email: string, company: string, website = ""): Promise<string> {
   const res = await fetch(getConfig().apiBase + "/v1/signup", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, company, website }) });
-  if (!res.ok) throw apiError(res.status, await res.json().catch(() => ({})));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(res.status, body);
+  return String(body.message || "");
+}
+
+/** Public: the sign-up confirmation link followed (#/signup?verify=...): the account is made. */
+export async function verifySignup(token: string): Promise<string> {
+  const res = await fetch(getConfig().apiBase + "/v1/signup", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verify: token }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(res.status, body);
+  return String(body.message || "");
 }
 
 /** The Playground (public live demo): a read-only ID token for the demo account, no sign-up. */

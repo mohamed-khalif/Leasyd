@@ -1,5 +1,5 @@
-"""Emails Leasyd sends people (not alerts): invitations, the welcome after signing up, and "you
-already have an account". Sent with Amazon SES from EMAIL_FROM (e.g. "Leasyd
+"""Emails Leasyd sends people (not alerts): confirming a sign-up's email address, invitations, the
+welcome after signing up, "you already have an account", and the trial ending soon / ended. Sent with Amazon SES from EMAIL_FROM (e.g. "Leasyd
 <no-reply@app.leasyd.com>", a domain identity with DKIM, obs-phaseE1). Without EMAIL_FROM nothing
 is sent here and invitations fall back to Cognito's own email (about 50 a day).
 
@@ -77,3 +77,36 @@ def already_registered(to):
          ["Someone (hopefully you) tried to sign up to Leasyd with this email address, which already has an account.",
           "Sign in instead. If you forgot your password, use \"Forgot password?\" on the sign-in page."],
          button=("Sign in to Leasyd", APP_URL))
+
+
+def confirm_signup(to, company, link):
+    send(to, "Confirm your email for Leasyd",
+         [f"Thanks for signing up to Leasyd for {company}.",
+          "Confirm this is your email address and we'll create your account, with a free 7-day trial. "
+          "The link works for 24 hours."],
+         button=("Confirm my email", link))
+
+
+def _day(iso):
+    """2026-12-19T10:00:00Z -> 19 December 2026 (UTC)."""
+    y, m, d = iso[:10].split("-")
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    return f"{int(d)} {months[int(m) - 1]} {y}"
+
+
+def trial_ending(to, company, ends_at):
+    send(to, "Your Leasyd trial ends in 2 days",
+         [f"The free trial for {company} ends on {_day(ends_at)} (UTC).",
+          "To keep sending data after that, add payment details in Settings, Billing: you pay only for what you use, "
+          "with no upfront charge. Your data, dashboards, alerts and checks stay as they are.",
+          "Questions? Email support@leasyd.com."],
+         button=("Add payment details", f"{APP_URL}/#/settings/billing"))
+
+
+def trial_ended(to, company, ended_at):
+    send(to, "Your Leasyd trial has ended",
+         [f"The free trial for {company} ended on {_day(ended_at)} (UTC). Leasyd no longer accepts new data for it, "
+          "and its uptime checks are paused. Everything already sent stays searchable.",
+          "Add payment details in Settings, Billing to start again straight away: you pay only for what you use.",
+          "Need more time to try it? Email support@leasyd.com."],
+         button=("Add payment details", f"{APP_URL}/#/settings/billing"))

@@ -29,6 +29,7 @@ address and per day (SIGNUPS_PER_DAY) across the platform. A hidden form field (
 that people leave empty catches simple bots.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -107,7 +108,19 @@ def handler(event, context):
 
 # ------------------------------------------------------------------ sign-up
 
+VERIFY_HOURS = 24   # a sign-up's confirmation link works this long
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 def signup(body, address):
+    """POST /v1/signup {email, company}: with SES on, emails a link to confirm the address; the account
+    is made only once it's followed ({verify: token}, from the app's #/signup?verify=...). Without SES,
+    the account is made at once and Cognito emails the temporary password (which proves the address)."""
+    if body.get("verify") is not None:
+        return verify_signup(str(body.get("verify")), address)
     if body.get("website"):                     # the hidden field: a bot filled it in
         return _signup_answer()
     email = _email(body.get("email"))
@@ -132,16 +145,62 @@ def signup(body, address):
         if emails.enabled():
             emails.already_registered(email)
         return _signup_answer()
+    if emails.enabled():
+        # Only the token's hash is kept: a leaked table doesn't hand out confirmation links.
+        token = secrets.token_urlsafe(32)
+        table.put_item(Item={"pk": f"verify#{_digest(token)}", "email": email, "company": company,
+                             "expires_at": _iso(_now() + timedelta(hours=VERIFY_HOURS))})
+        try:
+            emails.confirm_signup(email, company, f"{emails.APP_URL}/#/signup?verify={token}")
+        except ClientError as e:   # SES refused (e.g. still in its sandbox): say so, keep nothing
+            table.delete_item(Key={"pk": f"verify#{_digest(token)}"})
+            table.delete_item(Key={"pk": f"signup#{email}"})
+            print(json.dumps({"signup_confirmation_failed": e.response["Error"].get("Code", "")}))
+            raise Refused(503, "We couldn't send the confirmation email just now. Please try again later, "
+                               "or email support@leasyd.com.")
+        print(json.dumps({"signup_confirmation_sent": True, "address": address}))
+        return _signup_answer()
+    _start_signup(email, company, address)
+    return _signup_answer()
+
+
+def verify_signup(token, address):
+    """The confirmation link followed: the account is made (once; the link then stops working)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", token):
+        raise Refused(400, "This confirmation link isn't valid. Please sign up again.")
+    try:
+        item = table.delete_item(Key={"pk": f"verify#{_digest(token)}"}, ConditionExpression="attribute_exists(pk)",
+                                 ReturnValues="ALL_OLD")["Attributes"]
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise Refused(400, "This confirmation link was already used or isn't valid. If you confirmed already, "
+                               "your sign-in details are in your inbox; otherwise sign up again.")
+        raise
+    if item["expires_at"] < _iso(_now()):
+        raise Refused(400, f"This confirmation link has expired (it works {VERIFY_HOURS} hours). Please sign up again.")
+    email, company = item["email"], item["company"]
+    user = table.get_item(Key={"pk": f"user#{email}"}, ConsistentRead=True).get("Item")
+    if user and user.get("status") == "active":
+        return {"status": "exists", "message": "You already have an account: sign in."}
+    _start_signup(email, company, address)
+    return {"status": "confirmed",
+            "message": "Email confirmed. We're setting up your account: within a couple of minutes you'll get an "
+                       "email with a temporary password; sign in with it here."}
+
+
+def _start_signup(email, company, address):
     tenant = _reserve_tenant(company)
     table.update_item(Key={"pk": f"signup#{email}"}, UpdateExpression="SET tenant = :t",
                       ExpressionAttributeValues={":t": tenant})
     lam.invoke(FunctionName=ADMIN_FUNCTION, InvocationType="Event",
                Payload=json.dumps({"action": "signup", "tenant": tenant, "email": email, "company": company}).encode())
     print(json.dumps({"signup": tenant, "address": address}))
-    return _signup_answer()
 
 
 def _signup_answer():
+    if emails.enabled():
+        return {"status": "accepted",
+                "message": "Check your inbox: click the link in our email to confirm your address, and we'll create your account."}
     return {"status": "accepted",
             "message": "Check your inbox: we're setting up your account and will email you a temporary "
                        "password within a couple of minutes."}

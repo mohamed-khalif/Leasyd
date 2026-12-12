@@ -530,3 +530,41 @@ def test_browser_keys_are_public_web_monitoring_keys(adm):
     assert call(adm, "revoke", tenant="acme", key_id=out["key_id"])["revoked"] == [out["key_id"]]
     assert key_status(adm, "acme")[out["key_id"]] == "revoked"
 
+
+
+def test_trial_emails_ending_soon_then_ended_once_each(adm, mail, monkeypatch):
+    t = boto3.resource("dynamodb").Table("obs-tenants")
+    t.put_item(Item={"pk": "tenant#acme-inc", "tenant": "acme-inc", "status": "creating", "company": "Acme Inc"})
+    call(adm, "signup", tenant="acme-inc", email="ana@acme.com", company="Acme Inc")
+    call(adm, "invite-user", tenant="acme-inc", email="bo@acme.com", role="member", send_email=False)
+    ends = t.get_item(Key={"pk": "tenant#acme-inc"})["Item"]["trial_ends_at"]
+    start = adm._now()
+    subjects = lambda: [(message(m)["subject"], message(m)["to"]) for m in mail[1:]]   # after the welcome  # noqa: E731
+    at = [start]
+    monkeypatch.setattr(adm, "_now", lambda: at[0])
+    assert adm.trial_notices() == [] and subjects() == []                      # 7 days left: nothing
+    at[0] = start + adm.timedelta(days=5, hours=1)                             # under 2 days left
+    assert call(adm, "sweep")["trial_notices"] == [{"tenant": "acme-inc", "notice": "ending", "to": 1}]
+    assert adm.trial_notices() == []                                           # once
+    assert subjects() == [("Your Leasyd trial ends in 2 days", ["ana@acme.com"])]   # owners only, not bo (member)
+    assert "Settings, Billing" in message(mail[-1])["text"] and adm.emails._day(ends) in message(mail[-1])["text"]
+    at[0] = start + adm.timedelta(days=7, hours=1)                             # ended
+    assert [n["notice"] for n in adm.trial_notices()] == ["ended"] and adm.trial_notices() == []
+    assert subjects()[-1] == ("Your Leasyd trial has ended", ["ana@acme.com"])
+    # Extended: the new end date gets its own emails.
+    call(adm, "extend-trial", tenant="acme-inc", days=3)
+    at[0] = at[0] + adm.timedelta(days=2)
+    assert [n["notice"] for n in adm.trial_notices()] == ["ending"]
+    # A paying account, and a trial that ended long ago (before these emails existed): nothing.
+    t.update_item(Key={"pk": "tenant#acme-inc"}, UpdateExpression="SET billing_status = :b", ExpressionAttributeValues={":b": "active"})
+    at[0] = at[0] + adm.timedelta(days=2)
+    assert adm.trial_notices() == []
+    t.put_item(Item={"pk": "tenant#old", "tenant": "old", "status": "active", "company": "Old",
+                     "trial_ends_at": adm._iso(at[0] - adm.timedelta(days=20))})
+    assert adm.trial_notices() == []
+
+
+def test_no_trial_emails_without_ses(adm):
+    boto3.resource("dynamodb").Table("obs-tenants").put_item(
+        Item={"pk": "tenant#acme", "tenant": "acme", "status": "active", "trial_ends_at": adm._iso(adm._now() + adm.timedelta(hours=5))})
+    assert adm.trial_notices() == []

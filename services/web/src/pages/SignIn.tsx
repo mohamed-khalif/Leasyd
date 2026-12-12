@@ -1,13 +1,14 @@
-import { FormEvent, useState } from "react";
-import { signup } from "../api";
+import { FormEvent, useEffect, useState } from "react";
+import { signup, verifySignup } from "../api";
 import { forgotPassword, resetPassword, signIn } from "../auth";
 import { IconLogo } from "../icons";
 import { hasPlayground } from "../config";
 
 // signin: email + password. new-password: first sign-in with an invitation's temporary password.
 // forgot: email -> Cognito emails a code. reset: code + new password, then signed in.
-// signup: company + email -> the account is made and a temporary password emailed. sent: says so.
-type Step = "signin" | "new-password" | "forgot" | "reset" | "signup" | "sent";
+// signup: company + email -> a link to confirm the address is emailed (sent: says so); following it
+// (#/signup?verify=...: confirm) makes the account, and a temporary password is emailed.
+type Step = "signin" | "new-password" | "forgot" | "reset" | "signup" | "sent" | "confirm";
 
 const HEADINGS: Record<Step, [string, string]> = {
   signin: ["Sign in to Leasyd", "Logs, traces and metrics for your services."],
@@ -15,12 +16,14 @@ const HEADINGS: Record<Step, [string, string]> = {
   forgot: ["Reset your password", "We'll email you a code to set a new one."],
   reset: ["Enter your code", "If an account exists for that email, a code is on its way. It expires in 1 hour."],
   signup: ["Start your 7-day free trial", "Every feature, up to 1 GB of logs, traces and metrics a day."],
-  sent: ["Check your inbox", "We're setting up your account. Within a couple of minutes you'll get an email with a temporary password; sign in with it here."],
+  sent: ["Check your inbox", "Click the link in our email to confirm your address, and we'll create your account."],
+  confirm: ["Confirming your email", "One moment…"],
 };
+const verifyToken = () => new URLSearchParams(window.location.hash.split("?")[1] || "").get("verify");
 
 export function SignIn(props: { onSignedIn: () => void; notice?: string | null }) {
   // The website's "Start free trial" links to app.leasyd.com/#/signup (?email=... from its email box).
-  const [step, setStep] = useState<Step>(() => (window.location.hash.startsWith("#/signup") ? "signup" : "signin"));
+  const [step, setStep] = useState<Step>(() => (!window.location.hash.startsWith("#/signup") ? "signin" : verifyToken() ? "confirm" : "signup"));
   const [email, setEmail] = useState(() => (new URLSearchParams(window.location.hash.split("?")[1] || "").get("email") || "").slice(0, 254));
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -31,6 +34,17 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
   const [note, setNote] = useState<string | null>(null);
   const [company, setCompany] = useState("");
   const [website, setWebsite] = useState("");   // hidden: only bots fill it in
+  const [sentText, setSentText] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+
+  // The confirmation link: make the account, then say what comes next (the token leaves the address bar).
+  useEffect(() => {
+    const token = step === "confirm" ? verifyToken() : null;
+    if (!token) return;
+    window.history.replaceState(null, "", "#/signup");
+    verifySignup(token).then((m) => setConfirmed(m || "Email confirmed."), (err: Error) => setError(err.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const go = (s: Step) => { setStep(s); setError(null); setNote(null); };
   const submit = async (e: FormEvent) => {
@@ -45,7 +59,7 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
         await complete!(newPw);
         props.onSignedIn();
       } else if (step === "signup") {
-        await signup(email.trim(), company.trim(), website);
+        setSentText(await signup(email.trim(), company.trim(), website) || null);
         go("sent");
       } else if (step === "forgot") {
         await forgotPassword(email);
@@ -79,14 +93,16 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
   );
   const button = { signin: ["Sign in", "Signing in…"], "new-password": ["Set password and continue", "Saving…"],
                    forgot: ["Email me a code", "Sending…"], reset: ["Set new password", "Saving…"],
-                   signup: ["Create account", "Creating…"], sent: ["Sign in", "Sign in"] }[step];
+                   signup: ["Create account", "Creating…"], sent: ["Sign in", "Sign in"], confirm: ["Sign in", "Sign in"] }[step];
 
   return (
     <div className="signin">
       <div className="signin-card">
         <IconLogo />
-        <h1>{HEADINGS[step][0]}</h1>
-        <div className="muted">{step === "reset" ? `${HEADINGS.reset[1]} (${email.trim()})` : HEADINGS[step][1]}</div>
+        <h1>{step === "confirm" && confirmed ? "Email confirmed" : step === "confirm" && error ? "That link didn't work" : HEADINGS[step][0]}</h1>
+        <div className="muted">{step === "reset" ? `${HEADINGS.reset[1]} (${email.trim()})`
+          : step === "sent" && sentText ? sentText
+          : step === "confirm" ? (confirmed ?? (error ? "" : HEADINGS.confirm[1])) : HEADINGS[step][1]}</div>
         <form onSubmit={submit}>
           {step === "signin" && (
             <>
@@ -123,8 +139,10 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
           )}
           {note && <div className="form-note" role="status">{note}</div>}
           {error && <div className="form-error" role="alert">{error}</div>}
-          {step === "sent"
+          {step === "confirm" && error && <button type="button" className="linkbtn" onClick={() => go("signup")}>Sign up again</button>}
+          {step === "sent" || (step === "confirm" && confirmed)
             ? <button type="button" className="btn primary" onClick={() => { setPassword(""); go("signin"); }}>Sign in</button>
+            : step === "confirm" ? null
             : <button className="btn primary" disabled={busy}>{busy ? button[1] : button[0]}</button>}
           {step === "signin" && <button type="button" className="linkbtn" onClick={() => go("forgot")}>Forgot password?</button>}
           {step === "signin" && <span className="faint signin-alt">New to Leasyd? <button type="button" className="linkbtn" onClick={() => go("signup")}>Create an account</button></span>}
@@ -134,7 +152,7 @@ export function SignIn(props: { onSignedIn: () => void; notice?: string | null }
             <a href="https://www.leasyd.com/terms" target="_blank" rel="noreferrer">Terms of Service</a> and{" "}
             <a href="https://www.leasyd.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>}
           {step === "signup" && <span className="faint signin-alt">Already have an account? <button type="button" className="linkbtn" onClick={() => go("signin")}>Sign in</button></span>}
-          {step === "sent" && <span className="faint">No email after a few minutes? Check your spam folder; you can sign up again after an hour.</span>}
+          {(step === "sent" || (step === "confirm" && confirmed)) && <span className="faint">No email after a few minutes? Check your spam folder; you can sign up again after an hour.</span>}
           {step === "reset" && (
             <button type="button" className="linkbtn" disabled={busy}
                     onClick={async () => {
