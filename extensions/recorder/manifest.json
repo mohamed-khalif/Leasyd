@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Leasyd Recorder",
+  "version": "1.0.0",
+  "description": "Record a journey through your site in an incognito window and turn it into a Leasyd browser check.",
+  "homepage_url": "https://www.leasyd.com",
+  "incognito": "spanning",
+  "background": { "service_worker": "background.js" },
+  "permissions": ["scripting", "webNavigation", "storage", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "action": { "default_title": "Leasyd Recorder", "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" } },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://app.leasyd.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

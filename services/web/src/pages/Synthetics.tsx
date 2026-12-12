@@ -7,6 +7,7 @@ import { Panel } from "../components/Panel";
 import { RankTable } from "../components/RankTable";
 import { useQuery } from "../useQuery";
 import { describeStep, every, isBrowser, OK, OPS, pct, ResultBox } from "./synthetics/shared";
+import { RecordBox } from "./synthetics/Record";
 import { CheckDetail } from "./CheckDetail";
 import { Maintenance } from "./Maintenance";
 import { useRangeWindow } from "../useNow";
@@ -231,6 +232,17 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
         <Section title={`Steps (${steps.length} of 10)`}
                  hint={browser ? "Run in order in one browser tab; the first step that fails ends the run. Elements are found with CSS selectors (#id, .class, button[type=submit]) or text=Sign in; each step waits for its element to appear."
                                : "Run in order; the first step that fails ends the run. Cookies carry over between steps."}>
+          {browser && (
+            <RecordBox startUrl={(steps[0] as BrowserStep | undefined)?.url ?? ""}
+                       hasSteps={steps.length > 1 || ((steps[0] as BrowserStep | undefined)?.url ?? "https://") !== "https://"}
+                       onSteps={(conv) => {
+                         setSteps(conv.steps);
+                         setOpen(-1);
+                         const have = new Set(secretRows.map((r) => r.name));
+                         const add = conv.secrets.filter((n) => !have.has(n)).map((name) => ({ name, saved: false, value: "", remove: false }));
+                         if (add.length) setSecretRows([...secretRows, ...add]);
+                       }} />
+          )}
           {steps.map((s, i) => {
             const common = { index: i, count: steps.length, open: open === i, onToggle: () => setOpen(open === i ? -1 : i),
                              onMove: (d: number) => moveStep(i, d), onRemove: () => { setSteps(steps.filter((_, j) => j !== i)); setOpen(-1); },
