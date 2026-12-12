@@ -281,6 +281,13 @@ sudo LEASYD_API_KEY=${key} LEASYD_ENDPOINT=${endpoint} bash leasyd-collector.sh 
             and team holds it, what it costs and what sits idle. Label pods <code className="mono">team=&lt;name&gt;</code> to see cost by team;
             set your own prices in <b>Settings › GPU prices</b>. Slurm: set <code className="mono">DCGM_HPC_JOB_DIR</code> to your job-mapping directory to see jobs.
           </p>
+          <p className="muted">
+            <b>GPU profiling (beta):</b> add <code className="mono">--profiling</code> as well to see each function's GPU time on <b>Profiling</b> (x86_64).
+            The GPU profiler includes NVIDIA's CUPTI library, redistributed unmodified under NVIDIA's CUDA Toolkit licence and only for use by
+            Leasyd's profiler: it may not be extracted, redistributed or modified, and is not for safety-critical systems
+            (see sections 2.2 and 8.2 of our <a href="https://www.leasyd.com/terms" target="_blank" rel="noreferrer">Terms of Service</a>).
+            NVIDIA and CUPTI are trademarks of NVIDIA Corporation; Leasyd is not affiliated with or endorsed by NVIDIA.
+          </p>
         </>
       );
     case "java":

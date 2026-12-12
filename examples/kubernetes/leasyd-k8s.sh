@@ -32,8 +32,8 @@ OBI_VERSION="${OBI_VERSION:-v0.14.0}"
 # NVIDIA's dcgm-exporter chart, pinned: 4.9.0 removed the kubernetes.* values dcgm-exporter.yaml uses
 # (and 4.10.0 moves to a new config format). 4.8.4 runs dcgm-exporter 4.6.1-4.8.4, as setup.sh does.
 DCGM_CHART_VERSION="${DCGM_CHART_VERSION:-4.8.4}"
-GPU_PROFILER_VERSION="2026.12.09-5"   # the package setup.sh installs on servers; same pin
-GPU_PROFILER_SHA256="e0388b903cd2531d981fd85360131348e479801f95b65546d39cb3eeae26c074"
+GPU_PROFILER_VERSION="2026.12.09-6"   # the package setup.sh installs on servers; same pin
+GPU_PROFILER_SHA256="88dc4ed49f74f5774274bc4a6517d968f7e626fb4b138507aaba33e82bca369f"
 CLUSTER="" GPU=false LOGS=true UNINSTALL=false EBPF=true EBPF_TRACES=10 PROFILING=false
 while [[ $# -gt 0 ]]; do
   case "$1" in

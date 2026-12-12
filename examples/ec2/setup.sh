@@ -39,8 +39,8 @@ OBI_VERSION="${OBI_VERSION:-v0.14.0}"
 PROFILER_VERSION="0.166.0"     # OpenTelemetry Collector for eBPF profiling (otelcol-ebpf-profiler), pinned:
 PROFILER_SHA256_amd64="d0f999c721d8a3bc8a6f20f822c510fca8cfc40231f497dd09d7d65b7c470bd6"
 PROFILER_SHA256_arm64="824e0d1c37bde12915a0b4b37666aaae7e7764fc33fef63341fde28097a3a900"
-GPU_PROFILER_VERSION="2026.12.09-5"   # Leasyd's GPU profiler (github.com/mohamed-khalif/leasyd-profiler), pinned:
-GPU_PROFILER_SHA256_amd64="e0388b903cd2531d981fd85360131348e479801f95b65546d39cb3eeae26c074"
+GPU_PROFILER_VERSION="2026.12.09-6"   # Leasyd's GPU profiler (github.com/mohamed-khalif/leasyd-profiler), pinned:
+GPU_PROFILER_SHA256_amd64="88dc4ed49f74f5774274bc4a6517d968f7e626fb4b138507aaba33e82bca369f"
 GPU_LIB=/opt/leasyd/gpu/libparcagpucupti.so
 INSTALL_BASE="${LEASYD_INSTALL_BASE:-https://app.leasyd.com/install}"
 SAMPLE_APP=false GPU=false EBPF=true EBPF_TRACES=10 PROFILING=false
