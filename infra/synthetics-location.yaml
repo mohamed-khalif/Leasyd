@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Another location for synthetic checks (deployed in that region, e.g. eu-west-2, as
+  obs-synthetics-<region>): obs-synthetics-run and obs-synthetics-browser, the same code and image as
+  obs-phaseS1. Only the checks' requests go out from here. Everything else stays in the home region
+  (HOME_REGION): the checks and meters (obs-tenants), their secrets key, the write-ahead log the
+  results go to, screenshots and alerts. obs-synthetics-tick (home) invokes this region's runner for
+  checks that list this location. The runner uses obs-phaseS1's role (IAM is global; its grants
+  already name the home region's resources). Deploy with infra/deploy-synthetics-location.sh REGION.
+
+Parameters:
+  HomeRegion:
+    Type: String
+    Default: us-east-1
+  WalBucket:
+    Type: String
+    Description: The home region's write-ahead log bucket (obs-wal's WalBucket output).
+  BrowserImageUri:
+    Type: String
+    Description: The browser-check image in this region's ECR (replicated from the home region), repository@sha256:digest.
+  RunRoleArn:
+    Type: String
+    Description: obs-phaseS1's runner role (obs-synthetics-run).
+
+Resources:
+  # The browser opens customers' pages: it holds nothing but its own logs, as at home.
+  BrowserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "obs-synthetics-browser-${AWS::Region}"
+      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/obs-boundary"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: own-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${BrowserLogGroup.Arn}"
+      Tags: [{ Key: project, Value: obs }, { Key: phase, Value: S1 }]
+
+  RunLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/obs-synthetics-run, RetentionInDays: 14 }
+  BrowserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/obs-synthetics-browser, RetentionInDays: 14 }
+
+  RunFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: RunLogGroup
+    Properties:
+      FunctionName: obs-synthetics-run
+      Description: Run a batch of synthetic checks from this location and record the results at home
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: synthetics.run
+      Code: ../services/synthetics/build
+      Role: !Ref RunRoleArn
+      MemorySize: 512
+      Timeout: 150
+      Environment:
+        Variables:
+          HOME_REGION: !Ref HomeRegion
+          RECORD_COMPRESSION: gzip
+          STREAM_PREFIX: obs-t-
+          WAL_BUCKET: !Ref WalBucket
+          KMS_KEY: alias/obs-checks
+          BROWSER_FUNCTION: !Ref BrowserFunction
+          ALERTS_FUNCTION: obs-alerts
+          DATA_BUCKET: !Sub "obs-data-${AWS::AccountId}-${HomeRegion}"
+      Tags: [{ Key: project, Value: obs }, { Key: phase, Value: S1 }]
+
+  BrowserFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: BrowserLogGroup
+    Properties:
+      FunctionName: obs-synthetics-browser
+      Description: Run one browser check in headless Chromium (no AWS access; results go back to the caller)
+      PackageType: Image
+      Code: { ImageUri: !Ref BrowserImageUri }
+      Architectures: [arm64]
+      Role: !GetAtt BrowserRole.Arn
+      MemorySize: 2048
+      Timeout: 90
+      EphemeralStorage: { Size: 1024 }
+      Tags: [{ Key: project, Value: obs }, { Key: phase, Value: S1 }]
+
+  RunInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref RunFunction, Qualifier: $LATEST, MaximumRetryAttempts: 0 }
+
+Outputs:
+  RunFunctionArn: { Value: !GetAtt RunFunction.Arn }
+  BrowserFunctionArn: { Value: !GetAtt BrowserFunction.Arn }

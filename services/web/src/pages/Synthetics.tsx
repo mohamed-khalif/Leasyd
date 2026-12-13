@@ -8,7 +8,7 @@ import { RankTable } from "../components/RankTable";
 import { useQuery } from "../useQuery";
 import { describeStep, every, isBrowser, OK, OPS, pct, ResultBox } from "./synthetics/shared";
 import { RecordBox } from "./synthetics/Record";
-import { CheckDetail } from "./CheckDetail";
+import { CheckDetail, LOCATIONS } from "./CheckDetail";
 import { Maintenance } from "./Maintenance";
 import { useRangeWindow } from "../useNow";
 
@@ -203,6 +203,20 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
               <label className="check"><input type="checkbox" checked={c.verify_tls === false} onChange={(e) => set({ verify_tls: !e.target.checked })} /> Accept any SSL certificate</label>
             </div>
           )}
+          <fieldset className="checks" style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
+            <legend className="faint" style={{ padding: 0, marginBottom: 6 }}>Run from (each location runs the check on its own, and each run counts towards your usage)</legend>
+            {Object.entries(LOCATIONS).map(([id, name]) => {
+              const on = (c.locations?.length ? c.locations : ["us-east-1"]).includes(id);
+              const list = c.locations?.length ? c.locations : ["us-east-1"];
+              return (
+                <label key={id} className="check">
+                  <input type="checkbox" checked={on} disabled={on && list.length === 1}
+                         onChange={() => set({ locations: on ? list.filter((l) => l !== id) : Object.keys(LOCATIONS).filter((l) => l === id || list.includes(l)) })} />
+                  {" "}{name} <span className="faint mono">{id}</span>
+                </label>
+              );
+            })}
+          </fieldset>
         </Section>
 
         <Section title="Variables" hint={browser ? "Use them as {name} in URLs, text to type, and text to look for." : "Use them as {name} in any step's URL, headers, body or constraints."}>
@@ -256,7 +270,7 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
         </Section>
 
         {error && <div className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</div>}
-        {result && <ResultBox result={result} note={browser ? "Test runs are not recorded, and stop after 18 seconds." : "Test runs are not recorded."} />}
+        {result && <ResultBox result={result} note={browser ? "Test runs are not recorded, run from N. Virginia, and stop after 18 seconds." : "Test runs are not recorded, and run from N. Virginia."} />}
         <div className="toolbar" style={{ marginTop: 14 }}>
           <button type="button" className="btn" disabled={!!busy} onClick={() => run("test")}>{busy === "test" ? "Testing…" : "Test"}</button>
           <button className="btn primary" disabled={!!busy}>{busy === "save" ? "Saving…" : existing ? "Save" : "Create check"}</button>

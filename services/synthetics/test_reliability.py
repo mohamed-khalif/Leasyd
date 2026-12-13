@@ -110,10 +110,10 @@ def test_runs_in_an_open_window_are_recorded_as_excluded(aws, monkeypatch):
         "type": "once", "start": "2026-01-01T00:00:00Z", "end": "2026-01-02T00:00:00Z"}})
     call("globex", "POST", "/v1/app/checks", settings(name="other tenant", frequency=1))
     invoked = []
-    monkeypatch.setattr(synthetics.boto3, "client", lambda name: type("L", (), {
+    monkeypatch.setattr(synthetics.boto3, "client", lambda name, **_: type("L", (), {
         "invoke": lambda self, **kw: invoked.append(json.loads(kw["Payload"]))})())
     monkeypatch.setattr(synthetics.time, "time", lambda: datetime(2026, 1, 1, 12, 0, tzinfo=UTC).timestamp())
-    assert synthetics.tick({}, None) == {"due": 3}
+    assert synthetics.tick({}, None)["due"] == 3
     marked = {c["name"]: c.get("maintenance") for p in invoked for c in p["checks"]}
     assert marked == {"in window": "Deploy", "not in it": None, "other tenant": None}
     # The runner records it on the trace, metrics and log.

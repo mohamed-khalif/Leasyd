@@ -172,7 +172,8 @@ def put_records(stream, records):
         raise HttpError(503, "WAL_BUCKET is not set")
     tenant, signal = stream.removeprefix(STREAM_PREFIX).rsplit("-", 1)
     if _s3 is None:
-        _s3 = boto3.client("s3")
+        # HOME_REGION: a synthetics runner in another region (eu-west-2) still writes to the home WAL.
+        _s3 = boto3.client("s3", region_name=os.environ.get("HOME_REGION") or None)
     try:
         _s3.put_object(Bucket=WAL_BUCKET, Key=wal_key(tenant, signal), Body=b"".join(records))
     except Exception as e:   # noqa: BLE001  reported, then the caller's to retry

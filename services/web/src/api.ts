@@ -217,6 +217,7 @@ export type CheckSettings = {
   name: string; frequency: number; timeout_ms: number; enabled: boolean;
   variables: Record<string, string>; steps: Step[] | BrowserStep[];
   device?: "desktop" | "mobile"; screenshots?: "failure" | "every_step"; verify_tls?: boolean;   // browser checks
+  locations?: string[];                         // where it runs from (services/synthetics LOCATIONS); unset: us-east-1
   secrets?: Record<string, string | null>;    // write-only: new values, or null to remove
 };
 export type Exclusion = { check: string; run_id: string; reason: string; by?: string; at: string };

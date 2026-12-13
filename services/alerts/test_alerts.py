@@ -581,3 +581,19 @@ def test_a_firing_starts_an_investigation_unless_the_rule_turns_it_off(aws, hook
         raise ConnectionError("lambda down")
     monkeypatch.setitem(alerts._clients, "lambda", type("L", (), {"invoke": lambda self, **kw: broken(**kw)})())
     alerts.investigate("acme", {"state": "firing"})                            # never raises: the alert already went out
+
+
+def test_check_failing_keeps_a_streak_per_location(aws, hook):
+    ch = webhook_channel("acme", hook)
+    s, rule = call("acme", "POST", "rules", {"name": "Checkout down", "type": "check_failing", "checks": ["*"], "failures": 2, "channels": [ch["id"]]})
+    run = lambda ok, loc: alerts.on_result({"tenant": "acme", "check_id": "aaaabbbbcccc", "check_name": "Checkout API", "ok": ok,  # noqa: E731
+                                            "failure": None if ok else "status 503", "location": loc})
+    # London fails while N. Virginia passes: London's streak isn't reset by the other location.
+    assert run(False, "eu-west-2")["fired"] == []
+    assert run(True, "us-east-1")["fired"] == []
+    assert run(False, "eu-west-2")["fired"] == [(rule["id"], "firing")]
+    assert run(True, "us-east-1")["fired"] == []                            # no flapping from the other location
+    assert run(True, "eu-west-2")["fired"] == [(rule["id"], "resolved")]
+    first, second = (json.loads(b) for _, _, b in Hook.got)
+    assert "in a row from London" in first["detail"] and "passed again from London" in second["detail"]
+    assert alerts.on_result({"tenant": "acme", "check_id": "aaaabbbbcccc", "check_name": "x", "ok": False, "location": "mars-1"})["skipped"]

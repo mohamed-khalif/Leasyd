@@ -416,9 +416,19 @@ def _set_state(tenant, rule_id, key, **kw):
     client("table").put_item(Item={"pk": f"astate#{tenant}#{rule_id}#{key}", "tenant": tenant, **kw, "updated_at": _now()})
 
 
+LOCATION_NAMES = {"us-east-1": "N. Virginia", "eu-west-2": "London"}   # synthetics.LOCATIONS
+
+
 def on_result(event, context=None):
-    """One recorded run: {tenant, check_id, check_name, ok, excluded, failure}."""
+    """One recorded run: {tenant, check_id, check_name, ok, excluded, failure, location}. Each location
+    keeps its own streak, so a check failing in London but passing in N. Virginia still fires (and
+    doesn't flap); us-east-1 keeps the key it always had."""
     tenant, check_id = event["tenant"], event["check_id"]
+    location = event.get("location") or "us-east-1"
+    if location not in LOCATION_NAMES:
+        return {"skipped": "bad event"}
+    key = check_id if location == "us-east-1" else f"{check_id}@{location}"
+    where = f" from {LOCATION_NAMES[location]}"
     if not _TENANT.match(tenant or "") or not _ID.match(check_id or ""):
         return {"skipped": "bad event"}
     if event.get("excluded"):
@@ -430,23 +440,23 @@ def on_result(event, context=None):
         if rule["checks"] != ["*"] and check_id not in rule["checks"]:
             continue
         rid = _id_of(rule)
-        st = _state(tenant, rid, check_id)
+        st = _state(tenant, rid, key)
         count, firing = int(st.get("count", 0)), bool(st.get("firing"))
         link = f"{APP_URL}/#/synthetics/{check_id}"
         if event["ok"]:
             if firing:
-                fire(tenant, rule, "resolved", event["check_name"], "The check passed again.", link)
+                fire(tenant, rule, "resolved", event["check_name"], f"The check passed again{where}.", link)
                 fired.append((rid, "resolved"))
             if count or firing:
-                _set_state(tenant, rid, check_id, count=0, firing=False)
+                _set_state(tenant, rid, key, count=0, firing=False)
             continue
         count += 1
         if count >= int(rule["failures"]) and not firing:
-            detail = f"Failed {count} run{'s' if count > 1 else ''} in a row. Last failure: {event.get('failure') or 'unknown'}"
+            detail = f"Failed {count} run{'s' if count > 1 else ''} in a row{where}. Last failure: {event.get('failure') or 'unknown'}"
             fire(tenant, rule, "firing", event["check_name"], detail, link)
             fired.append((rid, "firing"))
             firing = True
-        _set_state(tenant, rid, check_id, count=count, firing=firing)
+        _set_state(tenant, rid, key, count=count, firing=firing)
     return {"fired": fired}
 
 

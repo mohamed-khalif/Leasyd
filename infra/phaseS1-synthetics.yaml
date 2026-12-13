@@ -128,9 +128,9 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:Scan
                 Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/obs-tenants"
-              - Effect: Allow
+              - Effect: Allow     # this region's runner, and the other locations' (infra/synthetics-location.yaml)
                 Action: lambda:InvokeFunction
-                Resource: !GetAtt RunFunction.Arn
+                Resource: [!GetAtt RunFunction.Arn, !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:obs-synthetics-run"]
       Tags: [{ Key: project, Value: obs }, { Key: phase, Value: S1 }]
 
   # Requests customers' URLs: it can decrypt check secrets and put records on tenant streams. It reads no data.
@@ -157,7 +157,8 @@ Resources:
                 Resource: !If [NewSecretsKey, !GetAtt SecretsKey.Arn, !Ref SecretsKeyArn]
               - Effect: Allow     # the browser; alerts (obs-phaseA1), told of each recorded run
                 Action: lambda:InvokeFunction
-                Resource: [!GetAtt BrowserFunction.Arn, !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-alerts"]
+                Resource: [!GetAtt BrowserFunction.Arn, !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-alerts",
+                           !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:obs-synthetics-browser"]   # the other locations' browsers
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub "arn:aws:s3:::obs-data-${AWS::AccountId}-${AWS::Region}/synthetics/*"
@@ -363,5 +364,7 @@ Resources:
       OKActions: [!Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:obs-alerts"]
 
 Outputs:
+  RunRoleArn:
+    Value: !GetAtt RunRole.Arn
   ApiFunction:
     Value: !Ref ApiFunction

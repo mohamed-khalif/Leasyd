@@ -1,4 +1,5 @@
-"""Synthetic HTTP checks: customers' own multi-step uptime and API monitors, run from us-east-1.
+"""Synthetic HTTP checks: customers' own multi-step uptime and API monitors, run from each of the
+check's locations (LOCATIONS: us-east-1, eu-west-2).
 
 A check (set up by a signed-in user in the portal) is 1-10 HTTP requests ("steps") run in order on
 a schedule. Each step can use variables, take new ones from its response, and assert on it:
@@ -26,8 +27,10 @@ Three Lambdas share this module:
         GET list | POST create | POST test (run unsaved settings) | GET/PUT/DELETE one |
         POST {id}/run (run now, recorded)
   tick  every minute: hands the checks that are due (every 1, 5 or 15 minutes, spread over the
-        period by id) to the runner in batches
-  run   runs a batch in parallel and records the results
+        period by id) to the runner of each of their locations, in batches
+  run   runs a batch in parallel and records the results. A runner outside the home region (eu-west-2)
+        is the same code: only the requests go out from there; the checks, secrets (KMS), telemetry,
+        screenshots, meters and alerts stay in the home region (HOME_REGION, us-east-1).
 
 Safety
 - Only public addresses: each step's final URL (after variables) is resolved once and requested at
@@ -66,7 +69,10 @@ from safety import PLACEHOLDER as _PLACEHOLDER, Refused, mask as _mask, resolve,
 TABLE = os.environ.get("TENANTS_TABLE", "obs-tenants")
 RUN_FUNCTION = os.environ.get("RUN_FUNCTION", "obs-synthetics-run")
 KMS_KEY = os.environ.get("KMS_KEY", "alias/obs-checks")
-LOCATION = os.environ.get("AWS_REGION", "us-east-1")
+LOCATION = os.environ.get("AWS_REGION", "us-east-1")              # where this function runs: the check's location
+HOME_REGION = os.environ.get("HOME_REGION") or LOCATION              # where Leasyd's data lives
+LOCATIONS = {"us-east-1": "N. Virginia", "eu-west-2": "London"}     # each has an obs-synthetics-run (and -browser)
+DEFAULT_LOCATIONS = ["us-east-1"]
 MAX_CHECKS = int(os.environ.get("MAX_CHECKS_PER_TENANT", "20"))
 FREQUENCIES = (1, 5, 15, 30, 45, 60)            # minutes
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
@@ -127,7 +133,7 @@ def _count_manual_run(tenant):
 
 def table():
     global _table
-    _table = _table or boto3.resource("dynamodb").Table(TABLE)
+    _table = _table or boto3.resource("dynamodb", region_name=HOME_REGION).Table(TABLE)
     return _table
 
 
@@ -142,20 +148,33 @@ def _is_viewer(email):
 
 def kms():
     global _kms
-    _kms = _kms or boto3.client("kms")
+    _kms = _kms or boto3.client("kms", region_name=HOME_REGION)
     return _kms
 
 
 def lam():
+    """Lambda here, in this location (the browser function runs beside its runner)."""
     global _lambda
     from botocore.config import Config
     _lambda = _lambda or boto3.client("lambda", config=Config(read_timeout=150, retries={"max_attempts": 0}))
     return _lambda
 
 
+_lambdas = {}
+
+
+def lam_in(region):
+    """Lambda in another region: a location's runner (from tick), or obs-alerts at home (from a runner)."""
+    if region == LOCATION:
+        return lam()
+    if region not in _lambdas:
+        _lambdas[region] = boto3.client("lambda", region_name=region)
+    return _lambdas[region]
+
+
 def s3():
     global _s3
-    _s3 = _s3 or boto3.client("s3")
+    _s3 = _s3 or boto3.client("s3", region_name=HOME_REGION)
     return _s3
 
 
@@ -212,8 +231,11 @@ def validate(body):
             step = _validate_step(s, i + 1, known, known - set(variables))
             known |= {e["name"] for e in step["extract"]}
         out.append(step)
+    locations = DEFAULT_LOCATIONS if body.get("locations") is None else body.get("locations")   # unset: N. Virginia
+    if not isinstance(locations, list) or not locations or any(loc not in LOCATIONS for loc in locations):
+        raise Refused(f"locations: one or more of {', '.join(LOCATIONS)}")
     check = {"type": kind, "name": name, "frequency": frequency, "timeout_ms": timeout_ms, "variables": variables,
-             "steps": out, "enabled": bool(body.get("enabled", True))}
+             "steps": out, "enabled": bool(body.get("enabled", True)), "locations": [loc for loc in LOCATIONS if loc in locations]}
     if kind == "browser":
         if out[0]["action"] != "navigate":
             raise Refused("step 1: a browser check starts by opening a URL (navigate)")
@@ -746,7 +768,7 @@ def telemetry(check_id, check, r):
     first = r["steps"][0] if r["steps"] else {"url": check["steps"][0]["url"], "status": None}
     spans.insert(0, {"traceId": trace, "spanId": root, "name": check["name"], "kind": 1,
                      "startTimeUnixNano": str(start), "endTimeUnixNano": str(max(end, start + 1)),
-                     "attributes": _attrs({**who, "check.result": "pass" if r["ok"] else "fail", "check.failure": r["failure"],
+                     "attributes": _attrs({**who, "check.result": "pass" if r["ok"] else "fail", "check.location": LOCATION, "check.failure": r["failure"],
                                            "check.steps": len(check["steps"]), "check.steps_run": len(r["steps"]),
                                            "check.failed_step": None if r["failed_step"] is None else r["failed_step"] + 1,
                                            "url.full": first["url"], "http.response.status_code": first["status"],
@@ -828,8 +850,9 @@ def record(tenant, check_id, check, result):
         ingest.put_records(f"{ingest.STREAM_PREFIX}{tenant}-{signal}", records)
     if ALERTS_FUNCTION:
         try:
-            lam().invoke(FunctionName=ALERTS_FUNCTION, InvocationType="Event", Payload=json.dumps({
+            lam_in(HOME_REGION).invoke(FunctionName=ALERTS_FUNCTION, InvocationType="Event", Payload=json.dumps({
                 "action": "on_result", "tenant": tenant, "check_id": check_id, "check_name": check["name"], "ok": result["ok"],
+                "location": LOCATION,
                 "failure": result.get("failure"), "excluded": result.get("excluded"), "run_id": result.get("run_id")}).encode())
         except Exception as e:  # noqa: BLE001
             print(json.dumps({"alerts_not_told": check_id, "error": str(e)[:200]}))
@@ -1100,15 +1123,27 @@ def tick(event, context):
         window = rel.open_window(open_windows.get(i["tenant"], []), i["pk"].rsplit("#", 1)[1], now)
         if window:
             i["maintenance"] = window
-    client = boto3.client("lambda")
-    http_ = [i for i in items if i.get("type", "http") != "browser"]
-    browser_ = [i for i in items if i.get("type") == "browser"]
-    for group, size in ((http_, BATCH), (browser_, BROWSER_BATCH)):
-        for i in range(0, len(group), size):
-            client.invoke(FunctionName=RUN_FUNCTION, InvocationType="Event",
-                          Payload=json.dumps({"checks": group[i:i + size]}, default=_json).encode())
-    print(json.dumps({"minute": minute, "due": len(items), "browser": len(browser_)}))
-    return {"due": len(items)}
+    runs = {}     # location -> its due checks (a check with two locations runs, and is billed, in each)
+    for i in items:
+        for loc in (i.get("locations") or DEFAULT_LOCATIONS):
+            if loc in LOCATIONS:
+                runs.setdefault(loc, []).append(i)
+    browser_n, clients = 0, {}
+    for loc, group_ in runs.items():
+        http_ = [i for i in group_ if i.get("type", "http") != "browser"]
+        browser_ = [i for i in group_ if i.get("type") == "browser"]
+        browser_n += len(browser_)
+        for group, size in ((http_, BATCH), (browser_, BROWSER_BATCH)):
+            for i in range(0, len(group), size):
+                try:     # one location being unreachable must not stop the others
+                    if loc not in clients:
+                        clients[loc] = boto3.client("lambda", region_name=loc)
+                    clients[loc].invoke(FunctionName=RUN_FUNCTION, InvocationType="Event",
+                                       Payload=json.dumps({"checks": group[i:i + size]}, default=_json).encode())
+                except Exception as e:  # noqa: BLE001
+                    print(json.dumps({"location_unreachable": loc, "checks": len(group[i:i + size]), "error": str(e)[:200]}))
+    print(json.dumps({"minute": minute, "due": len(items), "browser": browser_n, "runs": {k: len(v) for k, v in runs.items()}}))
+    return {"due": len(items), "runs": {k: len(v) for k, v in runs.items()}}
 
 
 def run(event, context):

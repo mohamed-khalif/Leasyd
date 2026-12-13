@@ -15,16 +15,21 @@ import { useRangeWindow } from "../useNow";
 
 const SUCCESS = "synthetics.check.success", DURATION = "synthetics.check.duration";
 const TLS = "synthetics.check.tls_days_remaining", STEP_DURATION = "synthetics.step.duration";
-export const LOCATION = "us-east-1 (N. Virginia)";
+/** Where checks run from (services/synthetics LOCATIONS). */
+export const LOCATIONS: Record<string, string> = { "us-east-1": "N. Virginia", "eu-west-2": "London" };
+export const locationName = (l: string) => LOCATIONS[l] ? `${LOCATIONS[l]} (${l})` : l;
+const fromWhere = (c: Check) => (c.locations?.length ? c.locations : ["us-east-1"]).map((l) => LOCATIONS[l] ?? l).join(" and ");
 const RUNS = 200;
 
 type Tab = "overview" | "runs" | "settings";
-type Run = { id: string; ts: string; ok: boolean; excluded: string | null; ms: number | null; status: number | null;
+type Run = { id: string; ts: string; ok: boolean; excluded: string | null; ms: number | null; status: number | null; location: string;
              failure: string; failedStep: number | null; screenshots: number[] };
 
 function toRun(r: Record<string, unknown>): Run {
   const a = (r.attributes as Record<string, unknown>) ?? {};
+  const res = (r.resource_attributes as Record<string, unknown>) ?? {};
   return { id: String(r.trace_id), ts: String(r.ts), ok: a["check.result"] === "pass", excluded: (a["check.excluded"] as string) ?? null,
+           location: String(a["check.location"] ?? res["synthetics.location"] ?? "us-east-1"),
            ms: a["check.total_ms"] != null ? Number(a["check.total_ms"]) : r.duration_ns != null ? Number(r.duration_ns) / 1e6 : null,
            status: a["http.response.status_code"] != null ? Number(a["http.response.status_code"]) : null,
            failure: String(a["check.failure"] ?? ""), failedStep: a["check.failed_step"] != null ? Number(a["check.failed_step"]) : null,
@@ -80,7 +85,7 @@ export function CheckDetail({ ctx, id }: { ctx: Ctx; id: string }) {
       <div className="page-head">
         <h1>{check.name}</h1>
         <span className={`pill ${state[1]}`}>{state[0]}</span>
-        <span className="faint">{isBrowser(check) ? `Browser check (${check.device ?? "desktop"})` : "HTTP check"} · every {every(check.frequency)} from {LOCATION}</span>
+        <span className="faint">{isBrowser(check) ? `Browser check (${check.device ?? "desktop"})` : "HTTP check"} · every {every(check.frequency)} from {fromWhere(check)}</span>
       </div>
       {running && running !== "running" && <ResultBox result={running} note="Recorded; it appears in the charts and runs within about a minute." />}
       <section className="panel">
@@ -147,7 +152,7 @@ function Overview(p: { ctx: Ctx; check: Check; runs: ReturnType<typeof useQuery>
             <span>{isBrowser(check) ? `every step succeeds${(check.steps as BrowserStep[]).some((st) => st.action.startsWith("assert")) ? " and every assertion holds" : ""}`
                    : constraints.length ? constraints.slice(0, 4).map(describeConstraint).join(" · ") + (constraints.length > 4 ? ` · +${constraints.length - 4} more` : "") : "status < 400"}</span>
             <span className="k">Retries</span><span>None: every run counts (exclude false alarms from the Check runs tab)</span>
-            <span className="k">Schedule</span><span>Every {every(check.frequency)} from {LOCATION}{check.enabled ? "" : " · paused"}</span>
+            <span className="k">Schedule</span><span>Every {every(check.frequency)} from {fromWhere(check)}{check.enabled ? "" : " · paused"}</span>
             <span className="k">Timeout</span><span>{fmtNum(check.timeout_ms / 1000)} s for the whole run</span>
           </div>
         </Panel>
@@ -238,7 +243,7 @@ function Runs(p: { ctx: Ctx; check: Check; runs: ReturnType<typeof useQuery>; ru
                       <tr key={r.id} onClick={() => p.onRun(r)} className={ex ? "excluded" : undefined}>
                         <td className="faint">{fmtTs(r.ts)}</td>
                         <td><span className={`pill ${r.ok ? "ok" : "bad"}`}>{r.ok ? "passed" : "failed"}</span></td>
-                        <td className="muted">us-east-1</td>
+                        <td className="muted">{LOCATIONS[r.location] ?? r.location}</td>
                         <td className="num">0</td>
                         <td className="num">{r.ms != null ? fmtMs(r.ms * 1e6) : "–"}</td>
                         <td className="num">{r.status ?? "–"}</td>
@@ -312,7 +317,7 @@ function RunPanel(p: { ctx: Ctx; check: Check; run: Run; excludedBy?: { reason: 
               <span className="k">Result</span><span style={{ color: p.run.ok ? OK : "var(--sev-error)" }}>{p.run.ok ? "Passed" : `Failed: ${p.run.failure}`}</span>
               <span className="k">Started</span><span className="mono">{fmtTs(p.run.ts)}</span>
               <span className="k">Duration</span><span className="mono">{p.run.ms != null ? fmtMs(p.run.ms * 1e6) : "–"}</span>
-              <span className="k">Location</span><span>{LOCATION}</span>
+              <span className="k">Location</span><span>{locationName(p.run.location)}</span>
               <span className="k">Retries</span><span>0</span>
               <span className="k">Run ID</span><span className="mono faint">{p.run.id}</span>
               <span className="k">Counts toward uptime</span>
@@ -435,7 +440,7 @@ function Settings({ ctx, check }: { ctx: Ctx; check: Check }) {
           <span className="k">Name</span><span>{check.name}</span>
           <span className="k">Type</span><span>{isBrowser(check) ? `Browser (${check.device ?? "desktop"}; screenshots ${check.screenshots === "every_step" ? "after every step" : "when a step fails"})` : "HTTP"}</span>
           <span className="k">Frequency</span><span>Every {every(check.frequency)}</span>
-          <span className="k">Location</span><span>{LOCATION}</span>
+          <span className="k">Locations</span><span>{(check.locations?.length ? check.locations : ["us-east-1"]).map(locationName).join(" · ")}</span>
           <span className="k">Timeout</span><span>{fmtNum(check.timeout_ms / 1000)} s</span>
           <span className="k">State</span><span>{check.enabled ? "Running" : "Paused"}</span>
           <span className="k">Variables</span><span className="mono">{Object.keys(check.variables).length ? Object.entries(check.variables).map(([k, v]) => `{${k}} = ${v}`).join(" · ") : "–"}</span>

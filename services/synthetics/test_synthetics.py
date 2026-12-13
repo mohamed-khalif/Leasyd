@@ -356,9 +356,9 @@ def test_tick_hands_due_checks_to_the_runner(aws, monkeypatch):
         call("acme", "POST", "/v1/app/checks", settings(name=f"c{i}", frequency=1))
     call("acme", "POST", "/v1/app/checks", settings(name="off", frequency=1, enabled=False))
     invoked = []
-    monkeypatch.setattr(synthetics.boto3, "client", lambda name: type("L", (), {
+    monkeypatch.setattr(synthetics.boto3, "client", lambda name, **_: type("L", (), {
         "invoke": lambda self, **kw: invoked.append(json.loads(kw["Payload"]))})())
-    assert synthetics.tick({}, None) == {"due": 30}
+    assert synthetics.tick({}, None)["due"] == 30
     assert [len(p["checks"]) for p in invoked] == [25, 5]
 
 
@@ -518,9 +518,9 @@ def test_tick_sends_browser_checks_in_small_batches(aws, monkeypatch):
     for i in range(3):
         call("acme", "POST", "/v1/app/checks", settings(name=f"h{i}", frequency=1))
     invoked = []
-    monkeypatch.setattr(synthetics.boto3, "client", lambda name: type("L", (), {
+    monkeypatch.setattr(synthetics.boto3, "client", lambda name, **_: type("L", (), {
         "invoke": lambda self, **kw: invoked.append(json.loads(kw["Payload"]))})())
-    assert synthetics.tick({}, None) == {"due": 15}
+    assert synthetics.tick({}, None)["due"] == 15
     assert [(len(p["checks"]), {c.get("type", "http") for c in p["checks"]}) for p in invoked] == \
         [(3, {"http"}), (5, {"browser"}), (5, {"browser"}), (2, {"browser"})]
 
@@ -534,7 +534,7 @@ def test_each_recorded_run_is_passed_to_alerts(aws, monkeypatch):
     synthetics.record("acme", "abc123abc123", {"name": "Home", "frequency": 1, "steps": [{"url": "https://example.com/"}]}, result)
     assert told[0]["InvocationType"] == "Event" and told[0]["FunctionName"] == "obs-alerts"
     assert json.loads(told[0]["Payload"]) == {"action": "on_result", "tenant": "acme", "check_id": "abc123abc123", "check_name": "Home",
-                                              "ok": False, "failure": "Home: status 503", "excluded": None, "run_id": "c" * 32}
+                                              "ok": False, "failure": "Home: status 503", "excluded": None, "run_id": "c" * 32, "location": "us-east-1"}
     # If alerting can't be reached, the run is still recorded.
     monkeypatch.setattr(synthetics, "_lambda", type("L", (), {"invoke": staticmethod(lambda **kw: 1 / 0)})())
     synthetics.record("acme", "abc123abc123", {"name": "Home", "frequency": 1, "steps": [{"url": "https://example.com/"}]}, result)
@@ -564,9 +564,9 @@ def test_tick_skips_tenants_whose_free_trial_ended(aws, monkeypatch):
     call("hooli", "POST", "/v1/app/checks", settings(name="cancelled", frequency=1))
     synthetics.table().put_item(Item={"pk": "tenant#hooli", "tenant": "hooli", "billing_status": "canceled"})
     invoked = []
-    monkeypatch.setattr(synthetics.boto3, "client", lambda name: type("L", (), {
+    monkeypatch.setattr(synthetics.boto3, "client", lambda name, **_: type("L", (), {
         "invoke": lambda self, **kw: invoked.append(json.loads(kw["Payload"]))})())
-    assert synthetics.tick({}, None) == {"due": 2}
+    assert synthetics.tick({}, None)["due"] == 2
     assert sorted(c["tenant"] for p in invoked for c in p["checks"]) == ["acme", "initech"]
 
 
@@ -584,3 +584,62 @@ def test_a_viewer_can_look_but_not_change_or_run(aws):
                                   ("POST", "/v1/app/windows", None), ("POST", "/v1/app/slos", None)]:
         assert call("demo", method, resource, settings(), cid) == (403, {"error": synthetics.VIEWER_REFUSED})
     assert call("acme", "POST", "/v1/app/checks", settings())[0] == 201       # other users unaffected
+
+
+def test_locations_default_to_n_virginia_and_are_validated(aws):
+    _, a = call("acme", "POST", "/v1/app/checks", settings(name="one"))
+    assert a["locations"] == ["us-east-1"]
+    _, b = call("acme", "POST", "/v1/app/checks", settings(name="two", locations=["eu-west-2", "us-east-1"]))
+    assert b["locations"] == ["us-east-1", "eu-west-2"]                         # in the platform's order
+    for bad in (["eu-west-1"], [], "us-east-1"):
+        status, e = call("acme", "POST", "/v1/app/checks", settings(name="bad", locations=bad))
+        assert status == 400 and "locations" in e["error"], bad
+
+
+def test_tick_sends_each_check_to_the_runner_of_each_of_its_locations(aws, monkeypatch):
+    call("acme", "POST", "/v1/app/checks", settings(name="us", frequency=1))
+    call("acme", "POST", "/v1/app/checks", settings(name="both", frequency=1, locations=["us-east-1", "eu-west-2"]))
+    call("acme", "POST", "/v1/app/checks", settings(name="london", frequency=1, locations=["eu-west-2"]))
+    invoked = []
+
+    def client(name, region_name=None, **_):
+        class L:
+            def invoke(self, **kw):
+                invoked.append((region_name, kw["FunctionName"], sorted(c["name"] for c in json.loads(kw["Payload"])["checks"])))
+        return L()
+    monkeypatch.setattr(synthetics.boto3, "client", client)
+    out = synthetics.tick({}, None)
+    assert out["due"] == 3 and out["runs"] == {"us-east-1": 2, "eu-west-2": 2}
+    assert sorted(invoked) == [("eu-west-2", "obs-synthetics-run", ["both", "london"]), ("us-east-1", "obs-synthetics-run", ["both", "us"])]
+
+
+def test_tick_carries_on_when_a_location_is_unreachable(aws, monkeypatch):
+    call("acme", "POST", "/v1/app/checks", settings(name="both", frequency=1, locations=["us-east-1", "eu-west-2"]))
+    invoked = []
+
+    def client(name, region_name=None, **_):
+        class L:
+            def invoke(self, **kw):
+                if region_name == "eu-west-2":
+                    raise RuntimeError("eu-west-2 is down")
+                invoked.append(region_name)
+        return L()
+    monkeypatch.setattr(synthetics.boto3, "client", client)
+    synthetics.tick({}, None)
+    assert invoked == ["us-east-1"]
+
+
+def test_a_runner_away_from_home_records_its_location_and_writes_home(aws, site, monkeypatch):
+    # The London runner: AWS_REGION eu-west-2, HOME_REGION us-east-1. Its telemetry says London; its
+    # data clients all point at the home region.
+    monkeypatch.setattr(synthetics, "LOCATION", "eu-west-2")
+    monkeypatch.setattr(synthetics, "HOME_REGION", "us-east-1")
+    c = login_flow(site)
+    r = synthetics.run_check(c, {"password": PASSWORD})
+    res = synthetics.telemetry("abc123abc123", c, r)["traces"]["resourceSpans"][0]["resource"]["attributes"]
+    got = {a["key"]: a["value"]["stringValue"] for a in res}
+    assert got["synthetics.location"] == "eu-west-2" and got["cloud.region"] == "eu-west-2"
+    for make in (synthetics.kms, synthetics.s3):
+        monkeypatch.setattr(synthetics, "_kms", None)
+        monkeypatch.setattr(synthetics, "_s3", None)
+        assert make().meta.region_name == "us-east-1"
