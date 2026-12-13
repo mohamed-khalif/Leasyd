@@ -1,8 +1,28 @@
 // leasyd.com: small behaviours, each only where its elements exist.
-//  - landing page: the hero's product tour tabs, the Leasyd AI clip, the typing MCP card
+//  - landing page: the nav's hairline once scrolled, and Copy on the install command
 //  - docs: a Copy button on each code block, and the contents link of the section being read marked as active
 (function () {
   const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Landing page: the nav gets its bottom hairline once the page scrolls
+  const nav = document.getElementById("nav");
+  if (nav) {
+    const mark = () => nav.classList.toggle("scrolled", window.scrollY > 8);
+    mark();
+    window.addEventListener("scroll", mark, { passive: true });
+  }
+
+  // Landing page: copy the install command
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    const text = btn.parentElement.querySelector("[data-copy-text]");
+    const label = btn.querySelector("span");
+    let reset;
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text.textContent); label.textContent = "Copied"; }
+      catch { const r = document.createRange(); r.selectNodeContents(text); getSelection().removeAllRanges(); getSelection().addRange(r); label.textContent = "Press Ctrl+C"; }
+      clearTimeout(reset); reset = setTimeout(() => { label.textContent = "Copy"; }, 1800);
+    });
+  });
 
   // Clips play muted on a loop; not for visitors who asked for less motion (they see the poster).
   document.querySelectorAll("video.clip").forEach((v) => {

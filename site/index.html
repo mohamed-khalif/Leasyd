@@ -3,164 +3,380 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Leasyd: the AI SRE observability stack. Logs, traces, metrics, uptime checks and an AI SRE, built on OpenTelemetry and priced per record.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b6cf6'/%3E%3Cpath d='M5.5 17h5l3-7.5 4.5 13 3-5.5h5.5' stroke='white' stroke-width='2.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<title>Leasyd · The AI SRE observability stack</title>
+<meta name="description" content="Leasyd: observability for your full stack and AI. Logs, traces, metrics, CPU and GPU profiles, uptime checks and an AI SRE, built on OpenTelemetry and priced per record.">
+<meta name="theme-color" content="#0A1220">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A1220'/%3E%3Cpath d='M5.5 17h5l3-7.5 4.5 13 3-5.5h5.5' stroke='%23B8C2D1' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Leasyd · Observability for your full stack and AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="/landing.css">
 </head>
-<body class="lp">
-<header class="site-head">
-  <div class="head-in">
-    <div class="head-left">
-      <a class="brand" href="/" aria-label="Leasyd home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3L9 3l4 18 3-9h5"/></svg><span>Leasyd</span></a>
-      <nav class="head-nav" aria-label="Main">
-        <div class="dd"><button type="button" aria-haspopup="true">Product<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg></button>
-          <div class="dd-menu"><a href="/#ai">AI SRE &amp; MCP</a><a href="/#tracing">Tracing</a><a href="/#uptime">Uptime monitoring</a><a href="/#logs">Log management</a><a href="/#metrics">Metrics &amp; dashboards</a></div></div>
-        <a href="/docs">Documentation</a>
-        <a href="/pricing">Pricing</a>
-        <div class="dd"><button type="button" aria-haspopup="true">Company<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg></button>
-          <div class="dd-menu"><a href="mailto:support@leasyd.com">Contact us</a><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div></div>
-      </nav>
-    </div>
-    <div class="head-right">
+<body>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="logo" href="/" aria-label="Leasyd home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#18233A"/><path d="M5.5 17h5l3-7.5 4.5 13 3-5.5h5.5" stroke="#B8C2D1" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Leasyd
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="#ai">AI SRE</a>
+      <a href="#tracing">Tracing</a>
+      <a href="#uptime">Uptime</a>
+      <a href="#profiling">Profiling</a>
+      <a href="/docs">Docs</a>
+      <a href="/pricing">Pricing</a>
+    </nav>
+    <div class="nav-auth">
       <a class="signin" href="https://app.leasyd.com/">Sign in</a>
-      <a class="signup-btn" href="https://app.leasyd.com/#/signup">Sign up</a>
+      <a class="btn btn-primary btn-sm" href="https://app.leasyd.com/#/signup">Sign up</a>
     </div>
   </div>
 </header>
-<div class="wrap">
 
-  <section class="hero3" aria-labelledby="hero-h">
-    <h1 id="hero-h">The AI SRE observability stack</h1>
-    <p class="lede">Logs, traces, metrics and uptime in one place, with an AI SRE on call. Predictable pricing per record. Real people answering support.</p>
-    <div class="demo-links">
-      <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
-      <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
+<main>
+<!-- ================================================================ hero -->
+<section class="hero" aria-labelledby="hero-h">
+  <div class="wrap">
+    <span class="pill eyebrow"><span class="dot" style="color:var(--success)"></span>OpenTelemetry native · AI SRE on call</span>
+    <h1 class="display" id="hero-h">Observability for your full stack and <span class="accent">AI</span></h1>
+    <p class="lede">Logs, traces, metrics, CPU and GPU profiles and uptime checks in one place, with an AI SRE that answers with the evidence. One price per record, and real people answering support.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
+      <a class="btn btn-secondary" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
     </div>
-    <p class="hero-note">7 days free, every feature, no card needed. Moving from another tool? We'll help you point your OpenTelemetry setup at Leasyd: <a href="mailto:support@leasyd.com">talk to us</a>.</p>
-  </section>
-
-  <div class="showcase" data-tabs>
-    <div class="pills" role="tablist" aria-label="Product tour"><button class="pt" type="button" role="tab" id="hero-t0" aria-controls="hero-panel" aria-selected="true" tabindex="0">Overview</button><button class="pt" type="button" role="tab" id="hero-t1" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Trace explorer</button><button class="pt" type="button" role="tab" id="hero-t2" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Log management</button><button class="pt" type="button" role="tab" id="hero-t3" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Leasyd AI</button><button class="pt" type="button" role="tab" id="hero-t4" aria-controls="hero-panel" aria-selected="false" tabindex="-1">Dashboards</button></div>
-    <div class="frame" id="hero-panel" role="tabpanel" aria-labelledby="hero-t0"><div class="panes"><img src="/img/shot-home.webp" alt="Leasyd Overview" width="2160" height="1350" class="on"><img src="/img/shot-traces.webp" alt="Leasyd Trace explorer" width="2160" height="1350" loading="lazy"><img src="/img/shot-logs.webp" alt="Leasyd Log management" width="2160" height="1350" loading="lazy"><img src="/img/shot-ai.webp" alt="Leasyd AI" width="2160" height="1350" loading="lazy"><img src="/img/shot-dash.webp" alt="Leasyd Dashboards" width="2160" height="1350" loading="lazy"></div></div>
-  </div>
-
-  <div class="works" aria-labelledby="works-h">
-    <p class="label" id="works-h">Works with the tools you already use</p>
-    <ul><li>OpenTelemetry</li><li>Kubernetes</li><li class="m">PromQL</li><li class="m">SQL</li><li>Java</li><li>Node.js</li><li>Python</li><li>Go</li><li>.NET</li></ul>
-  </div>
-
-  <section class="costs" aria-labelledby="cost-h">
-    <div class="phead">
-      <h2 id="cost-h">Keep everything, for less</h2>
-      <p class="sub">One price per record, no plans, seats or minimums. Keep every trace, or drop the noise as it arrives and pay only the small ingest price for it.</p>
-      <a class="more" href="/pricing">Explore pricing <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="panel">
-      <div class="stats">
-        <div><small>Keep up to</small> <b>2.7x more data</b> <small>with the same budget</small></div>
-        <div class="saving"><small>or save up to</small> <b>63%</b> <small>with drop rules</small></div>
-      </div>
-      <div class="bars">
-        <div class="cols"><div><b>1 TB</b><span>traces per month</span></div><div><b>1 TB</b><span>logs per month</span></div><div><b>1 TB</b><span>metrics per month</span></div></div>
-        <div class="vs base"><div class="who">Leasyd, all kept</div><div class="meter2"><i style="width:100%"></i></div><p>approx. <b>$1,165</b> per month</p></div>
-        <div class="vs"><div class="who">Leasyd + drop rules</div><div class="meter2"><i style="width:37%"></i></div><p>approx. <b>$430</b> per month</p></div>
+    <div>
+      <div class="cli" role="group" aria-label="Install command">
+        <code><span class="p">$ </span><span data-copy-text>curl -fsSL https://app.leasyd.com/install/collector.sh | sudo LEASYD_API_KEY=&lt;key&gt; bash</span></code>
+        <button class="copy" type="button" data-copy aria-label="Copy the install command">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span>Copy</span>
+        </button>
       </div>
     </div>
-    <p class="fine">An estimate only, at list prices. Assumes an average record of 1 kB (1 billion spans, log records or metric data points per TB), kept 30 days. "Drop rules" keeps 30% of each and drops the rest as it arrives (charged for ingest only). Search, dashboards, alerts and every teammate included.</p>
-  </section>
+    <p class="hero-note">7 days free, every feature, no card needed. Moving from another tool? <a href="mailto:support@leasyd.com">We'll help you switch</a>.</p>
 
-  <section class="psec" id="ai" aria-labelledby="ai-h">
-    <div class="phead">
-      <h2 id="ai-h">AI SRE</h2>
-      <p class="sub">Ask about your services in plain words. Leasyd AI investigates your logs, traces, metrics and checks, and your own AI tools can do the same through MCP.</p>
-      <a class="more" href="/docs#mcp">Explore AI SRE <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="bento top">
-      <article class="c hero"><div class="txt"><h3>Ask Leasyd AI</h3><p>An AI SRE that investigates your data and answers with the evidence: the numbers, the error messages and the trace behind them.</p></div><div class="vis"><video class="clip" src="/img/ai-sre.webm" poster="/img/ai-sre-poster.png" width="650" height="560" autoplay muted loop playsinline preload="metadata" aria-label="Leasyd AI investigating an outage: from the error rate on the home page to the cause, with the trace behind it"></video></div></article>
-      <article class="c "><div class="txt"><h3>Robust MCP server</h3><p>Connect Claude, Cursor or VS Code to your logs, metrics, traces, checks and alerts with Leasyd's read-only MCP server.</p></div><div class="vis"><div class="chat"><div class="hi"><b>✳</b>What's broken right now?</div><div class="box"><div class="typed" data-lines="Why did checkout errors spike in the last hour?|Which services got slower since yesterday's deploy?|Show me the trace behind the payment timeouts"></div><div class="tools"><span>＋</span><span>leasyd · 9 tools</span><button class="go" tabindex="-1" aria-hidden="true">↑</button></div></div><div class="chips2"><span>list_services</span><span>search_logs</span><span>get_trace</span><span>query_promql</span></div></div></div></article>
-      <article class="c "><div class="txt"><h3>Live insights</h3><p>What changed in the last 30 minutes against the period before, with one click to investigate.</p></div><div class="vis"><div class="shot"><img src="/img/card-home.webp" style="--x:102px" alt="The Leasyd home page with services, errors and volume" width="1000" height="320" loading="lazy"></div></div></article>
-    </div>
-    <ul class="facts"><li>Read-only by design</li><li>Never trains on your data</li><li>Answers link to traces</li></ul>
-  </section>
+    <!-- What flows where: your systems, through OpenTelemetry, into Leasyd, and out as answers. -->
+    <div class="flow" aria-hidden="true">
+      <svg viewBox="0 0 1000 300">
+        <!-- sources -->
+        <g>
+          <path class="ln" d="M168 50 C 300 50, 330 150, 420 150"/>
+          <path class="ln" d="M168 115 C 300 115, 330 150, 420 150"/>
+          <path class="ln" d="M168 185 C 300 185, 330 150, 420 150"/>
+          <path class="ln" d="M168 250 C 300 250, 330 150, 420 150"/>
+          <path class="ln-a" d="M168 50 C 300 50, 330 150, 420 150"/>
+          <path class="ln-a" d="M168 250 C 300 250, 330 150, 420 150"/>
+          <path class="ln" d="M580 150 C 670 150, 700 60, 832 60"/>
+          <path class="ln" d="M580 150 C 670 150, 700 150, 832 150"/>
+          <path class="ln" d="M580 150 C 670 150, 700 240, 832 240"/>
+          <path class="ln-a" d="M580 150 C 670 150, 700 150, 832 150"/>
 
-  <section class="psec" id="tracing" aria-labelledby="tracing-h">
-    <div class="phead">
-      <h2 id="tracing-h">Tracing</h2>
-      <p class="sub">Every request, across every service, kept whole: OpenTelemetry native, with no sampling and 30 days of history.</p>
+          <rect class="node" x="24" y="28" width="144" height="44" rx="10"/>
+          <path class="ic" d="M42 42h16v16H42zM46 48h8M46 52h5"/>
+          <text x="68" y="54">Your services</text>
+
+          <rect class="node" x="24" y="93" width="144" height="44" rx="10"/>
+          <path class="ic" d="M50 104l8 4.5v9L50 122l-8-4.5v-9zM50 104v18"/>
+          <text x="68" y="119">Kubernetes</text>
+
+          <rect class="node" x="24" y="163" width="144" height="44" rx="10"/>
+          <path class="ic" d="M42 177h16v16H42zM46 173v4M54 173v4M46 193v4M54 193v4M47 182h6v6h-6z"/>
+          <text x="68" y="189">GPUs</text>
+
+          <rect class="node" x="24" y="228" width="144" height="44" rx="10"/>
+          <path class="ic" d="M42 242h16v14H42zM42 246h16M45 260h10"/>
+          <text x="68" y="254">Websites</text>
+        </g>
+        <!-- hub -->
+        <g>
+          <rect class="hub" x="420" y="104" width="160" height="92" rx="14"/>
+          <path class="ic" d="M444 150h8l4-10 6 20 4-8h6"/>
+          <text class="t-hub" x="482" y="146">Leasyd</text>
+          <text class="t-mono" x="482" y="166">OTLP · eBPF</text>
+        </g>
+        <!-- outputs -->
+        <g>
+          <rect class="node" x="832" y="38" width="144" height="44" rx="10"/>
+          <path class="ic" d="M850 52h14M850 58h10M850 64h12"/>
+          <text x="874" y="64">Logs · traces</text>
+
+          <rect class="node" x="832" y="128" width="144" height="44" rx="10"/>
+          <path class="ic" d="M850 162v-8M856 162v-14M862 162v-10M868 162v-18"/>
+          <text x="878" y="154">Metrics ·</text>
+          <text x="878" y="166">profiles</text>
+
+          <rect class="node" x="832" y="218" width="144" height="44" rx="10"/>
+          <path class="ic" d="M857 232l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>
+          <text x="874" y="244">AI SRE · MCP</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- A window into the product: the services overview (illustrative data). -->
+    <div class="shot hero-shot" role="img" aria-label="Leasyd's services overview: request rate, error rate and latency for five services, with one failing">
+      <div class="shot-bar"><div class="dots"><i></i><i></i><i></i></div><span class="where">app.leasyd.com / home</span></div>
+      <div class="shot-body">
+        <div class="kpis">
+          <div class="kpi"><span class="sub">Requests / s</span><b>1,284</b></div>
+          <div class="kpi"><span class="sub">Error rate</span><b>0.42%</b></div>
+          <div class="kpi"><span class="sub">p95 latency</span><b>182 ms</b></div>
+          <div class="kpi"><span class="sub">Checks passing</span><b>23 / 24</b></div>
+        </div>
+        <table>
+          <thead><tr><th>Service</th><th class="hide-sm">Last hour</th><th class="r">Req / s</th><th class="r">Errors</th><th class="r">p95</th><th class="r">Status</th></tr></thead>
+          <tbody>
+            <tr><td>checkout</td><td class="hide-sm"><div class="bars"><i style="height:9px"></i><i style="height:11px"></i><i style="height:10px"></i><i style="height:12px"></i><i class="w" style="height:15px"></i><i class="e" style="height:18px"></i><i class="e" style="height:17px"></i><i class="e" style="height:16px"></i></div></td><td class="r num">214</td><td class="r num">6.1%</td><td class="r num">940 ms</td><td class="r"><span class="lpill bad">Failing</span></td></tr>
+            <tr><td>payments</td><td class="hide-sm"><div class="bars"><i style="height:8px"></i><i style="height:9px"></i><i style="height:9px"></i><i style="height:11px"></i><i class="w" style="height:13px"></i><i class="w" style="height:12px"></i><i style="height:10px"></i><i style="height:9px"></i></div></td><td class="r num">96</td><td class="r num">0.9%</td><td class="r num">410 ms</td><td class="r"><span class="lpill warn">Degraded</span></td></tr>
+            <tr><td>frontend</td><td class="hide-sm"><div class="bars"><i style="height:12px"></i><i style="height:13px"></i><i style="height:12px"></i><i style="height:14px"></i><i style="height:13px"></i><i style="height:14px"></i><i style="height:15px"></i><i style="height:14px"></i></div></td><td class="r num">612</td><td class="r num">0.1%</td><td class="r num">96 ms</td><td class="r"><span class="lpill ok">Passing</span></td></tr>
+            <tr><td>catalog</td><td class="hide-sm"><div class="bars"><i style="height:10px"></i><i style="height:10px"></i><i style="height:11px"></i><i style="height:10px"></i><i style="height:12px"></i><i style="height:11px"></i><i style="height:10px"></i><i style="height:11px"></i></div></td><td class="r num">301</td><td class="r num">0.0%</td><td class="r num">48 ms</td><td class="r"><span class="lpill ok">Passing</span></td></tr>
+            <tr><td>inference-gpu</td><td class="hide-sm"><div class="bars"><i style="height:6px"></i><i style="height:8px"></i><i style="height:9px"></i><i style="height:8px"></i><i style="height:10px"></i><i style="height:9px"></i><i style="height:8px"></i><i style="height:9px"></i></div></td><td class="r num">61</td><td class="r num">0.0%</td><td class="r num">120 ms</td><td class="r"><span class="lpill ok">Passing</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ works with -->
+<section class="works" aria-labelledby="works-h">
+  <div class="wrap">
+    <span class="label" id="works-h">Works with the tools you already use</span>
+    <ul>
+      <li>OpenTelemetry</li><li>Kubernetes</li><li>NVIDIA</li><li>Prometheus</li><li>Python</li><li>Node.js</li><li>Go</li><li>Java</li><li>.NET</li><li>Claude</li><li>Cursor</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================ AI SRE -->
+<section class="band" id="ai" aria-labelledby="ai-h">
+  <div class="wrap split">
+    <div class="copyblock">
+      <span class="label">AI SRE &amp; MCP</span>
+      <h2 id="ai-h">Ask what's broken. Get the <span class="accent">evidence</span>.</h2>
+      <p>Leasyd AI investigates your logs, traces, metrics and checks, and answers with the numbers, the error messages and the trace behind them. Your own AI tools can do the same through Leasyd's MCP server.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Read-only by design, and never trains on your data</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Answers link to the traces and logs they used</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Claude, Cursor and VS Code through MCP</li>
+      </ul>
+      <a class="more" href="/docs#mcp">Connect your AI tools <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="term" role="img" aria-label="An AI assistant investigating an outage with Leasyd's MCP tools">
+      <div class="term-top"><span class="label">claude · leasyd mcp</span><span class="pill pill-env">prod</span></div>
+<pre><span class="dim">&gt;</span> Why is checkout failing?
+
+<span class="fn">list_services</span>(<span class="kw">window</span>=<span class="str">"30m"</span>)
+  checkout  errors <span class="bad">6.1%</span>  p95 <span class="num">940</span> ms   <span class="dim">was 0.2%</span>
+<span class="fn">search_logs</span>(<span class="kw">service</span>=<span class="str">"checkout"</span>, <span class="kw">severity</span>=<span class="str">"ERROR"</span>)
+  <span class="num">1,482</span> × <span class="str">"payments: connection pool exhausted"</span>
+<span class="fn">get_trace</span>(<span class="str">"4bf92f3577b34da6"</span>)
+  checkout → payments → postgres  <span class="bad">timeout</span> after <span class="num">5,000</span> ms
+
+<span class="cm"># Since 14:02 the payments pool has run out: each checkout</span>
+<span class="cm"># waits 5 s for a connection, then fails. Trace 4bf92f35.</span></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ tracing -->
+<section class="band alt" id="tracing" aria-labelledby="tracing-h">
+  <div class="wrap split">
+    <div class="copyblock">
+      <span class="label">Tracing</span>
+      <h2 id="tracing-h">Every request, across every service, kept whole</h2>
+      <p>Follow a request through every service in one waterfall, with its logs, attributes and exceptions side by side. OpenTelemetry native, no sampling required, 30 days of history.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>A heat map of span durations: slow and failing requests stand out</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>No-code tracing with eBPF in Kubernetes: every app, any language</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Read-only SQL and PromQL over raw spans</li>
+      </ul>
       <a class="more" href="/docs#explore">Explore tracing <span aria-hidden="true">→</span></a>
     </div>
-    <div class="bento top">
-      <article class="c hero"><div class="txt"><h3>Every span of every request</h3><p>Follow a request through every service in one waterfall, with its logs, attributes and exceptions side by side.</p></div><div class="vis"><div class="shot"><img src="/img/card-trace.webp" style="--x:102px" alt="A trace waterfall across services with the span panel" width="800" height="420" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>Outliers at a glance</h3><p>A heat map of span durations: slow and failing requests stand out in red, so you start where it hurts.</p></div><div class="vis"><div class="shot"><img src="/img/card-outliers.webp" style="--x:115px" alt="A heat map of span durations with outliers in red" width="900" height="260" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>SQL over raw spans</h3><p>When you need an exact answer: read-only SQL over your logs, spans and metrics.</p></div><div class="vis"><div class="shot"><img src="/img/card-sql.webp" style="--x:102px" alt="Read-only SQL over spans" width="800" height="340" loading="lazy"></div></div></article>
+    <div class="shot" role="img" aria-label="A trace waterfall: a checkout request whose payments call times out">
+      <div class="shot-bar"><div class="dots"><i></i><i></i><i></i></div><span class="where">trace 4bf92f3577b34da6 · 5.12 s</span></div>
+      <div class="shot-body">
+        <div class="wf">
+          <span class="n"><b>frontend</b> POST /checkout</span><span class="track"><span class="span" style="left:0;width:100%"></span></span><span class="d">5.12 s</span>
+          <span class="n">&nbsp;&nbsp;<b>checkout</b> PlaceOrder</span><span class="track"><span class="span" style="left:2%;width:97%"></span></span><span class="d">4.98 s</span>
+          <span class="n">&nbsp;&nbsp;&nbsp;&nbsp;<b>catalog</b> GetProducts</span><span class="track"><span class="span" style="left:3%;width:4%"></span></span><span class="d">41 ms</span>
+          <span class="n">&nbsp;&nbsp;&nbsp;&nbsp;<b>payments</b> Charge</span><span class="track"><span class="span e" style="left:8%;width:91%"></span></span><span class="d">4.71 s</span>
+          <span class="n">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>postgres</b> connect</span><span class="track"><span class="span e" style="left:9%;width:89%"></span></span><span class="d">4.60 s</span>
+          <span class="n">&nbsp;&nbsp;&nbsp;&nbsp;<b>redis</b> GET cart:8812</span><span class="track"><span class="span db" style="left:5%;width:2%"></span></span><span class="d">3 ms</span>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><span class="lpill bad">TimeoutError</span><span class="lpill warn">pool.wait 4.6 s</span><span class="lpill ok">3 logs</span></div>
+      </div>
     </div>
-    <ul class="facts"><li>OpenTelemetry native</li><li>No sampling required</li><li>30 days of history</li></ul>
-  </section>
+  </div>
+</section>
 
-  <section class="psec" id="uptime" aria-labelledby="uptime-h">
-    <div class="phead">
-      <h2 id="uptime-h">Uptime monitoring</h2>
-      <p class="sub">Know before your users do: checks from single requests to multi-step logins, with SLOs and alerts next to your traces.</p>
-      <a class="more" href="/docs#checks">Explore uptime monitoring <span aria-hidden="true">→</span></a>
+<!-- ================================================================ everything else, at a glance -->
+<section class="band" aria-labelledby="all-h">
+  <div class="wrap">
+    <div class="head">
+      <span class="label">One place</span>
+      <h2 id="all-h">Everything you need to find the cause</h2>
+      <p>One account, every signal, linked together: from a failing check to the trace, to the log line, to the function that used the time.</p>
     </div>
-    <div class="bento top">
-      <article class="c hero short"><div class="txt"><h3>HTTP and browser checks</h3><p>Check APIs and pages every minute, from single requests to multi-step logins in a real Chrome browser.</p></div><div class="vis"><div class="shot"><img src="/img/card-synth.webp" style="--x:102px" alt="Synthetic checks with uptime and response times" width="900" height="240" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>SLOs and error budgets</h3><p>Track objectives such as 99.9% under 300 ms, and see how much of the budget is left.</p></div><div class="vis"><div class="shot"><img src="/img/card-slos.webp" style="--x:102px" alt="Service level objectives with error budgets" width="950" height="190" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>Alerts where you work</h3><p>Email, Slack or webhook when a check fails or a query crosses a threshold. Maintenance windows keep planned work quiet.</p></div><div class="vis"><div class="shot"><img src="/img/card-alerts.webp" style="--x:102px" alt="Alert rules firing and resolved" width="950" height="180" loading="lazy"></div></div></article>
+    <div class="grid3">
+      <article class="card" id="logs">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h12M4 14h16M4 18h9"/></svg></div>
+        <h3>Log management</h3>
+        <p>Search 30 days of logs in seconds by service, severity, text or attribute, one click from the request that wrote them.</p>
+        <div class="meta"><span class="pill pill-env">severity &gt;= ERROR</span></div>
+      </article>
+      <article class="card" id="metrics">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></div>
+        <h3>Metrics &amp; dashboards</h3>
+        <p>Built-in dashboards for services, JVM, Node.js, Python, hosts, Kubernetes and GPUs, with a Prometheus-compatible API underneath.</p>
+        <div class="meta"><span class="pill pill-env">rate(http_requests[5m])</span></div>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 12h3l2-5 4 10 2-5h5"/></svg></div>
+        <h3>Drop rules</h3>
+        <p>Discard debug logs and health checks as they arrive: dropped data costs the ingest price only, never storage.</p>
+        <div class="meta"><span class="pill pill-env">keep 0% · GET /healthz</span></div>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+        <h3>Kubernetes</h3>
+        <p>Nodes, workloads, pods and events in one command, with what needs attention first and every pod's logs and traces.</p>
+        <div class="meta"><span class="pill pill-env">leasyd-k8s.sh</span></div>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3M9 9h6v6H9z"/></svg></div>
+        <h3>NVIDIA GPUs</h3>
+        <p>Every GPU's use, memory, heat and errors, which team holds it, what it costs and what sits idle.</p>
+        <div class="meta"><span class="pill pill-env">dcgm-exporter</span></div>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/></svg></div>
+        <h3>Alerts &amp; SLOs</h3>
+        <p>Email, Slack or webhook when a check fails or a query crosses a threshold, with error budgets and quiet maintenance windows.</p>
+        <div class="meta"><span class="pill pill-ok">Passing</span><span class="pill pill-warn">Degraded</span><span class="pill pill-bad">Failing</span></div>
+      </article>
     </div>
-    <ul class="facts"><li>1 to 60 minute checks</li><li>Encrypted secrets</li><li>Screenshots of every step</li></ul>
-  </section>
+  </div>
+</section>
 
-  <section class="psec" id="logs" aria-labelledby="logs-h">
-    <div class="phead">
-      <h2 id="logs-h">Log management</h2>
-      <p class="sub">Search 30 days of logs in seconds, and drop the noise as it arrives so you never pay to store it.</p>
-      <a class="more" href="/docs#explore">Explore log management <span aria-hidden="true">→</span></a>
+<!-- ================================================================ uptime -->
+<section class="band alt" id="uptime" aria-labelledby="uptime-h">
+  <div class="wrap split">
+    <div class="copyblock">
+      <span class="label">Uptime monitoring</span>
+      <h2 id="uptime-h">Know before your users do</h2>
+      <p>Check APIs and pages every minute, from single requests to multi-step logins in a real Chrome browser. Record a journey by clicking through your site, or import a Playwright script.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Every step's request, response and screenshot, kept</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Passwords and tokens encrypted, and hidden in every result</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Every run is a trace, next to your own</li>
+      </ul>
+      <a class="more" href="/docs#checks">Set up a check <span aria-hidden="true">→</span></a>
     </div>
-    <div class="bento split">
-      <article class="c big"><div class="txt"><h3>Search every log line</h3><p>30 days of logs, searchable in seconds by service, severity, text or any attribute, one click from the request that wrote them.</p></div><div class="vis"><div class="shot"><img src="/img/card-logs.webp" style="--x:127px" alt="The log explorer with counts by severity" width="820" height="400" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>Drop rules</h3><p>Discard debug logs and health checks as they arrive: dropped data costs the ingest price only, never storage.</p></div><div class="vis"><div class="chat"><div class="box rules"><div class="row"><b>Debug logs</b><span class="zero">keep 0%</span></div><div class="q">severity_number &lt; 9</div><div class="row"><b>Health checks</b><span class="zero">keep 0%</span></div><div class="q">name = GET /healthz</div><div class="row"><b>Fast, successful spans</b><span class="some">keep 10%</span></div><div class="q">duration_ns &lt; 50000000</div><div class="preview">Preview: 62% of the last 24 hours matched</div></div></div></div></article>
+    <div class="shot" role="img" aria-label="A browser check's last run: six steps of a login journey, all passing">
+      <div class="shot-bar"><div class="dots"><i></i><i></i><i></i></div><span class="where">Checkout journey · every 5 min</span></div>
+      <div class="shot-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h4>Last run · 2.8 s</h4><span class="lpill ok">Passing</span></div>
+        <ol class="steps">
+          <li><span class="k">1</span><span class="what">Open shop<code>https://shop.example.com</code></span><span class="t">412 ms</span><span class="lpill ok">OK</span></li>
+          <li><span class="k">2</span><span class="what">Click Log in<code>role=link</code></span><span class="t">96 ms</span><span class="lpill ok">OK</span></li>
+          <li><span class="k">3</span><span class="what">Type into Email</span><span class="t">38 ms</span><span class="lpill ok">OK</span></li>
+          <li><span class="k">4</span><span class="what">Type into Password<code>{password}</code></span><span class="t">35 ms</span><span class="lpill ok">OK</span></li>
+          <li><span class="k">5</span><span class="what">Click Sign in</span><span class="t">1.24 s</span><span class="lpill ok">OK</span></li>
+          <li><span class="k">6</span><span class="what">Check "Hello Ana" is shown</span><span class="t">22 ms</span><span class="lpill ok">OK</span></li>
+        </ol>
+      </div>
     </div>
-    <ul class="facts"><li>Groups and patterns</li><li>Jump to the trace</li><li>PromQL over log counts</li></ul>
-  </section>
+  </div>
+</section>
 
-  <section class="psec" id="metrics" aria-labelledby="metrics-h">
-    <div class="phead">
-      <h2 id="metrics-h">Metrics &amp; dashboards</h2>
-      <p class="sub">Dashboards for your services and infrastructure from the first minute, with a Prometheus-compatible API underneath.</p>
-      <a class="more" href="/docs#dashboards">Explore dashboards <span aria-hidden="true">→</span></a>
+<!-- ================================================================ profiling -->
+<section class="band" id="profiling" aria-labelledby="profiling-h">
+  <div class="wrap split">
+    <div class="copyblock">
+      <span class="label">Profiling · beta</span>
+      <h2 id="profiling-h">See which function used the <span class="accent">GPU</span></h2>
+      <p>CPU flame graphs of every process, and the GPU time of each CUDA kernel under the code that launched it, on servers and in Kubernetes. No code changes.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>PyTorch on CUDA 12 and 13, and C++</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>GPU pods set up automatically in Kubernetes</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Compare two periods to see what got slower</li>
+      </ul>
+      <a class="more" href="/docs#gpus">Profile your GPUs <span aria-hidden="true">→</span></a>
     </div>
-    <div class="bento split flip">
-      <article class="c big"><div class="txt"><h3>Dashboards out of the box</h3><p>Built-in dashboards for services, JVM, Node.js, Python, Ruby, hosts, Kubernetes and NVIDIA GPUs; build your own panel by panel.</p></div><div class="vis"><div class="shot"><img src="/img/card-dash.webp" style="--x:8px" alt="The built-in service overview dashboard" width="920" height="560" loading="lazy"></div></div></article>
-      <article class="c "><div class="txt"><h3>Query builder and PromQL</h3><p>Build a query with clicks or write PromQL, with percentiles from your histograms.</p></div><div class="vis"><div class="shot"><img src="/img/card-query.webp" style="--x:102px" alt="The query builder with a chart of request rates" width="950" height="420" loading="lazy"></div></div></article>
+    <div class="shot" role="img" aria-label="GPU time per function: train_step calls forward_step, which spends most of its GPU time in a matrix multiply kernel">
+      <div class="shot-bar"><div class="dots"><i></i><i></i><i></i></div><span class="where">profiling · trainer · GPU time · GPU 0</span></div>
+      <div class="shot-body">
+        <div class="flame">
+          <div class="row"><span class="hot" style="flex:1">main · 83.2 s</span></div>
+          <div class="row"><span class="hot" style="flex:1">train_step · 83.2 s</span></div>
+          <div class="row"><span class="hot" style="flex:58">forward_step · 48.1 s</span><span class="warm" style="flex:36">backward_step · 30.0 s</span><span style="flex:6">opt</span></div>
+          <div class="row"><span class="warm" style="flex:50">Linear.forward · 41.6 s</span><span style="flex:8">relu</span><span class="warm" style="flex:36">autograd · 30.0 s</span><span style="flex:6"></span></div>
+          <div class="row"><span style="flex:48">volta_sgemm_128x128_tn · 39.7 s</span><span style="flex:10"></span><span style="flex:30">sgemm_nn · 24.9 s</span><span style="flex:12"></span></div>
+        </div>
+        <p class="sub" style="margin:12px 0 0">Illustrative. Kernel names shown in full; unnamed library code hidden.</p>
+      </div>
     </div>
-    <ul class="facts"><li>Prometheus-compatible API</li><li>AI agents</li><li>Shareable dashboards</li></ul>
-  </section>
+  </div>
+</section>
 
-  <section class="cta3" aria-labelledby="cta-h">
-    <h2 id="cta-h">Find the cause, not just the symptom</h2>
-    <p class="sub">Start a 7-day free trial on your own data, or book a demo and we'll walk you through it on your own systems.</p>
-    <div class="demo-links">
-      <a class="btn primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
-      <a class="btn ghost" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
+<!-- ================================================================ pricing -->
+<section class="band alt" aria-labelledby="cost-h">
+  <div class="wrap split">
+    <div class="copyblock">
+      <span class="label">Pricing</span>
+      <h2 id="cost-h">Keep everything, for less</h2>
+      <p>One price per record, no plans, seats or minimums. Keep every trace, or drop the noise as it arrives and pay only the small ingest price for it.</p>
+      <a class="more" href="/pricing">Explore pricing <span aria-hidden="true">→</span></a>
     </div>
-  </section>
+    <div class="price">
+      <div>
+        <table>
+          <thead><tr><th class="label">Per month</th><th class="label" style="text-align:right">Volume</th></tr></thead>
+          <tbody>
+            <tr><td>Traces</td><td class="v">1 TB</td></tr>
+            <tr><td>Logs</td><td class="v">1 TB</td></tr>
+            <tr><td>Metrics</td><td class="v">1 TB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <div class="total"><span>Leasyd, all kept</span><b>≈ $1,165</b></div>
+        <div class="total saved"><span>With drop rules</span><b>≈ $430</b></div>
+        <p class="small" style="margin:12px 0 0">Keep up to 2.7× more data with the same budget, or save up to 63% with drop rules.</p>
+      </div>
+    </div>
+  </div>
+  <div class="wrap"><p class="fine">An estimate only, at list prices. Assumes an average record of 1 kB (1 billion spans, log records or metric data points per TB), kept 30 days. "Drop rules" keeps 30% of each and drops the rest as it arrives (charged for ingest only). Search, dashboards, alerts and every teammate included.</p></div>
+</section>
 
-  <footer class="foot">
-    <div class="co">
-      <a class="brand" href="/" style="color:var(--fg);font-size:17px;display:inline-flex;gap:9px;align-items:center">Leasyd</a>
-      <span>Observability built on OpenTelemetry.</span>
+<!-- ================================================================ closing -->
+<section class="band cta" aria-labelledby="cta-h">
+  <div class="wrap">
+    <h2 id="cta-h">Find the cause, <span class="accent">not just the symptom</span></h2>
+    <p>Start a 7-day free trial on your own data, or book a demo and we'll walk you through it on your own systems.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="https://app.leasyd.com/#/signup">Start 7-day free trial <span aria-hidden="true">→</span></a>
+      <a class="btn btn-secondary" href="https://calendly.com/mkhalif-leasyd/30min" target="_blank" rel="noopener">Book a demo</a>
     </div>
-    <div><b>Product</b><a href="#logs">Logs</a><a href="#tracing">Tracing</a><a href="#metrics">Metrics</a><a href="#uptime">Uptime</a><a href="#ai">AI SRE &amp; MCP</a><a href="/pricing">Pricing</a></div>
-    <div><b>Resources</b><a href="/docs">Documentation</a><a href="/docs#quickstart">Quickstart</a><a href="/docs#mcp">MCP server</a><a href="/docs#query-api">Query API</a></div>
-    <div><b>Company</b><a href="mailto:support@leasyd.com">support@leasyd.com</a><a class="nav-in" href="https://app.leasyd.com/">Sign in</a></div>
-    <div><b>Legal</b><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div>
-  </footer>
-  <div class="foot-base"><span>© 2026 Leasyd Ltd · Registered in England and Wales, company number 17285875</span><span>4-6 Greatorex Street, London E1 5NF</span></div>
-</div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="logo" href="/">Leasyd</a>
+        <p style="margin:12px 0 0">Observability for your full stack and AI, built on OpenTelemetry.</p>
+      </div>
+      <div><h4 class="label">Product</h4><ul><li><a href="#logs">Logs</a></li><li><a href="#tracing">Tracing</a></li><li><a href="#metrics">Metrics</a></li><li><a href="#uptime">Uptime</a></li><li><a href="#profiling">Profiling</a></li><li><a href="#ai">AI SRE &amp; MCP</a></li><li><a href="/pricing">Pricing</a></li></ul></div>
+      <div><h4 class="label">Resources</h4><ul><li><a href="/docs">Documentation</a></li><li><a href="/docs#quickstart">Quickstart</a></li><li><a href="/docs#mcp">MCP server</a></li><li><a href="/docs#query-api">Query API</a></li></ul></div>
+      <div><h4 class="label">Company</h4><ul><li><a href="mailto:support@leasyd.com">support@leasyd.com</a></li><li><a href="https://app.leasyd.com/">Sign in</a></li></ul></div>
+      <div><h4 class="label">Legal</h4><ul><li><a href="/terms">Terms of Service</a></li><li><a href="/privacy">Privacy Policy</a></li></ul></div>
+    </div>
+    <div class="legal"><span>© 2026 Leasyd Ltd · Registered in England and Wales, company number 17285875</span><span>4-6 Greatorex Street, London E1 5NF</span></div>
+  </div>
+</footer>
 <script src="/site.js" defer></script>
 </body>
 </html>

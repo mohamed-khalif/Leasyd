@@ -3,15 +3,13 @@
 Static pages for the public website (the app is app.leasyd.com). Hosted by `obs-site`
 (`infra/site.yaml`: S3 + CloudFront at www.leasyd.com); deploy with `infra/deploy-site.sh`.
 
-- `index.html`: the landing page (dark, midnight slate): a centred hero over a wide product frame with pill
-  tabs, the works-with strip, the cost panel, a bento grid per product (`top`: one wide card over two;
-  `split`: a large card beside a smaller one) and a closing banner. Card screenshots show at their own size
-  from the top left; `style="--x:..px"` on an image crops the app's sidebar off its left. `site.js` runs the
-  tabs, the typing MCP card and, on the docs, the code blocks' Copy buttons and the active contents link. `site.css` holds every page's styles; shared colours, edges and shadows are variables at its top. `img/shot-*.webp` (hero),
-  `img/card-*.webp` (cards) are screenshots of the app (dark theme, mock data, 1.5x). `img/ai-sre.webm` is the
-  Leasyd AI card's clip: the app in mock mode (`npm run mock`) recorded with Playwright, an outage from
-  the Leasyd AI page (live insights showing the error) to the answer, 650x560, ~21 s, no sound;
-  `img/ai-sre-poster.png` is its last frame (shown with reduced motion).
+- `index.html`: the landing page, to the design system in `DESIGN.md` (dark-first, one silver-grey accent,
+  hairline borders, Inter + JetBrains Mono): a centred hero (headline, CTAs, the install command with Copy,
+  a flow diagram of what Leasyd takes in and gives back, a light services overview), the works-with band,
+  text-and-preview sections (AI SRE, tracing, uptime, profiling), a card grid, pricing and a closing banner.
+  The product previews are HTML with illustrative data, not screenshots. Its styles are in `landing.css`
+  (the design tokens at its top); `site.js` adds the nav's hairline on scroll and the Copy button.
+  `site.css` and `img/` serve the other pages.
 - `pricing.html` (+ `pricing.js`, the estimator): served at /pricing. Prices must match
   `services/web/src/pricing.ts` (the in-app Usage & Cost page).
 - `docs.html` (/docs): the product documentation.
