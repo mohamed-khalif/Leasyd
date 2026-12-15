@@ -102,6 +102,8 @@ Resources:
               - states:DescribeExecution
             Resource:
               - !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:obs-*"
+              # synthetic checks' other locations (services/synthetics LOCATIONS): the tick invokes their runner
+              - !Sub "arn:aws:lambda:eu-west-2:${AWS::AccountId}:function:obs-synthetics-run"
               - !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:obs-*"
               - !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:obs-*"
           - Sid: TenantIngestStreams
