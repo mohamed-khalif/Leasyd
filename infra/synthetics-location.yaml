@@ -17,15 +17,20 @@ Parameters:
     Description: The home region's write-ahead log bucket (obs-wal's WalBucket output).
   BrowserImageUri:
     Type: String
-    Description: The browser-check image in this region's ECR (replicated from the home region), repository@sha256:digest.
+    Default: ""
+    Description: "The browser-check image in this region's ECR (replicated from the home region), repository@sha256:digest. Empty: HTTP checks only (no browser function here)."
   RunRoleArn:
     Type: String
     Description: obs-phaseS1's runner role (obs-synthetics-run).
+
+Conditions:
+  HasBrowser: !Not [!Equals [!Ref BrowserImageUri, ""]]
 
 Resources:
   # The browser opens customers' pages: it holds nothing but its own logs, as at home.
   BrowserRole:
     Type: AWS::IAM::Role
+    Condition: HasBrowser
     Properties:
       RoleName: !Sub "obs-synthetics-browser-${AWS::Region}"
       PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/obs-boundary"
@@ -48,6 +53,7 @@ Resources:
     Properties: { LogGroupName: /aws/lambda/obs-synthetics-run, RetentionInDays: 14 }
   BrowserLogGroup:
     Type: AWS::Logs::LogGroup
+    Condition: HasBrowser
     Properties: { LogGroupName: /aws/lambda/obs-synthetics-browser, RetentionInDays: 14 }
 
   RunFunction:
@@ -70,13 +76,14 @@ Resources:
           STREAM_PREFIX: obs-t-
           WAL_BUCKET: !Ref WalBucket
           KMS_KEY: alias/obs-checks
-          BROWSER_FUNCTION: !Ref BrowserFunction
+          BROWSER_FUNCTION: !If [HasBrowser, !Ref BrowserFunction, ""]
           ALERTS_FUNCTION: obs-alerts
           DATA_BUCKET: !Sub "obs-data-${AWS::AccountId}-${HomeRegion}"
       Tags: [{ Key: project, Value: obs }, { Key: phase, Value: S1 }]
 
   BrowserFunction:
     Type: AWS::Lambda::Function
+    Condition: HasBrowser
     DependsOn: BrowserLogGroup
     Properties:
       FunctionName: obs-synthetics-browser
@@ -96,4 +103,4 @@ Resources:
 
 Outputs:
   RunFunctionArn: { Value: !GetAtt RunFunction.Arn }
-  BrowserFunctionArn: { Value: !GetAtt BrowserFunction.Arn }
+  BrowserFunctionArn: { Condition: HasBrowser, Value: !GetAtt BrowserFunction.Arn }

@@ -8,7 +8,7 @@ import { RankTable } from "../components/RankTable";
 import { useQuery } from "../useQuery";
 import { describeStep, every, isBrowser, OK, OPS, pct, ResultBox } from "./synthetics/shared";
 import { RecordBox } from "./synthetics/Record";
-import { CheckDetail, LOCATIONS } from "./CheckDetail";
+import { BROWSER_LOCATIONS, CheckDetail, LOCATIONS } from "./CheckDetail";
 import { Maintenance } from "./Maintenance";
 import { useRangeWindow } from "../useNow";
 
@@ -121,6 +121,8 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<CheckSettings>) => { setC({ ...c, ...patch }); setResult(null); };
   const browser = isBrowser(c);
+  const chosen = c.locations?.length ? c.locations : ["us-east-1"];
+  const where = browser ? (chosen.filter((l) => BROWSER_LOCATIONS.includes(l)).length ? chosen.filter((l) => BROWSER_LOCATIONS.includes(l)) : ["us-east-1"]) : chosen;
   const steps = c.steps as (Step | BrowserStep)[];
   const setSteps = (list: (Step | BrowserStep)[]) => set({ steps: list as Step[] | BrowserStep[] });
   const setStep = (i: number, s: Step | BrowserStep) => setSteps(steps.map((x, j) => (j === i ? s : x)));
@@ -135,7 +137,7 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
       else if (!r.remove && r.name && r.value) secrets[r.name] = r.value;
     }
     const out = browser ? steps : (steps as Step[]).map((s) => ({ ...s, body: s.body && !["GET", "HEAD"].includes(s.method) ? s.body : undefined }));
-    return { ...c, name: c.name || out[0].name, variables: Object.fromEntries(vars.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
+    return { ...c, locations: where, name: c.name || out[0].name, variables: Object.fromEntries(vars.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
              steps: out as Step[] | BrowserStep[], secrets };
   };
   const run = async (what: "test" | "save") => {
@@ -206,13 +208,14 @@ function CheckForm({ ctx, existing }: { ctx: Ctx; existing?: Check }) {
           <fieldset className="checks" style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
             <legend className="faint" style={{ padding: 0, marginBottom: 6 }}>Run from (each location runs the check on its own, and each run counts towards your usage)</legend>
             {Object.entries(LOCATIONS).map(([id, name]) => {
-              const on = (c.locations?.length ? c.locations : ["us-east-1"]).includes(id);
-              const list = c.locations?.length ? c.locations : ["us-east-1"];
+              const on = where.includes(id);
+              const unavailable = browser && !BROWSER_LOCATIONS.includes(id);
               return (
                 <label key={id} className="check">
-                  <input type="checkbox" checked={on} disabled={on && list.length === 1}
-                         onChange={() => set({ locations: on ? list.filter((l) => l !== id) : Object.keys(LOCATIONS).filter((l) => l === id || list.includes(l)) })} />
+                  <input type="checkbox" checked={on} disabled={unavailable || (on && where.length === 1)}
+                         onChange={() => set({ locations: on ? where.filter((l) => l !== id) : Object.keys(LOCATIONS).filter((l) => l === id || where.includes(l)) })} />
                   {" "}{name} <span className="faint mono">{id}</span>
+                  {unavailable && <span className="faint"> (HTTP checks only for now)</span>}
                 </label>
               );
             })}

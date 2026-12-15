@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Adds a location for synthetic checks: infra/deploy-synthetics-location.sh eu-west-2
+# Adds a location for synthetic checks: infra/deploy-synthetics-location.sh eu-west-2 [--http-only]
+# (--http-only: no browser function there; browser checks stay in the home region. Keep
+# synthetics.BROWSER_LOCATIONS in step with where the browser is deployed.)
 # (AWS_DEFAULT_REGION = the home region, where obs-phaseS1 runs; deploy that first with
 # infra/deploy-phaseS1.sh, which also builds services/synthetics/build.)
 #  1. The browser image: ECR replication from the home registry to REGION for obs-synthetics-browser
@@ -8,7 +10,9 @@
 #  2. REGION's artifacts bucket (for the runner's code), then the stack obs-synthetics-REGION.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REGION="${1:?usage: infra/deploy-synthetics-location.sh REGION (e.g. eu-west-2)}"
+REGION="${1:?usage: infra/deploy-synthetics-location.sh REGION [--http-only] (e.g. eu-west-2)}"
+HTTP_ONLY="${2:-}"
+[[ -z "$HTTP_ONLY" || "$HTTP_ONLY" == --http-only ]] || { echo "unknown option $HTTP_ONLY" >&2; exit 2; }
 : "${AWS_DEFAULT_REGION:?set AWS_DEFAULT_REGION to the home region}"
 HOME_REGION="$AWS_DEFAULT_REGION"
 [[ "$REGION" != "$HOME_REGION" ]] || { echo "REGION is the home region: nothing to add" >&2; exit 2; }
@@ -22,7 +26,10 @@ RUN_ROLE="$(out obs-phaseS1 RunRoleArn)"
 WAL_BUCKET="$(out obs-wal WalBucket)"
 HOME_IMAGE="$(param obs-phaseS1 BrowserImageUri)"          # <account>.dkr.ecr.<home>.amazonaws.com/obs-synthetics-browser@sha256:...
 DIGEST="${HOME_IMAGE##*@}"
-[[ "$RUN_ROLE" == arn:* && -n "$WAL_BUCKET" && "$DIGEST" == sha256:* ]] || { echo "obs-phaseS1 or obs-wal is missing an output" >&2; exit 1; }
+[[ "$RUN_ROLE" == arn:* && -n "$WAL_BUCKET" ]] || { echo "obs-phaseS1 or obs-wal is missing an output" >&2; exit 1; }
+IMAGE=""
+if [[ -z "$HTTP_ONLY" ]]; then
+[[ "$DIGEST" == sha256:* ]] || { echo "obs-phaseS1 has no BrowserImageUri digest" >&2; exit 1; }
 
 # 1. The image, replicated (ECR replication is registry-wide: keep the rules already there).
 CURRENT="$(aws ecr describe-registry --query 'replicationConfiguration' --output json 2>/dev/null || echo '{}')"
@@ -53,6 +60,7 @@ fi
 aws ecr describe-images --region "$REGION" --repository-name obs-synthetics-browser --image-ids imageDigest="$DIGEST" >/dev/null \
   || { echo "the image didn't reach $REGION in 10 minutes" >&2; exit 1; }
 IMAGE="${ACCOUNT}.dkr.ecr.${REGION}.amazonaws.com/obs-synthetics-browser@${DIGEST}"
+fi
 
 # 2. The runner's code, packaged in REGION, and the stack.
 ARTIFACTS="obs-artifacts-${ACCOUNT}-${REGION}"

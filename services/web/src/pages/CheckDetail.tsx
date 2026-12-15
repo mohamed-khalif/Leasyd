@@ -17,6 +17,8 @@ const SUCCESS = "synthetics.check.success", DURATION = "synthetics.check.duratio
 const TLS = "synthetics.check.tls_days_remaining", STEP_DURATION = "synthetics.step.duration";
 /** Where checks run from (services/synthetics LOCATIONS). */
 export const LOCATIONS: Record<string, string> = { "us-east-1": "N. Virginia", "eu-west-2": "London" };
+/** Where browser checks can run from (services/synthetics BROWSER_LOCATIONS). */
+export const BROWSER_LOCATIONS = ["us-east-1"];
 export const locationName = (l: string) => LOCATIONS[l] ? `${LOCATIONS[l]} (${l})` : l;
 const fromWhere = (c: Check) => (c.locations?.length ? c.locations : ["us-east-1"]).map((l) => LOCATIONS[l] ?? l).join(" and ");
 const RUNS = 200;

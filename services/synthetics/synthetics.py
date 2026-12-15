@@ -73,6 +73,7 @@ LOCATION = os.environ.get("AWS_REGION", "us-east-1")              # where this f
 HOME_REGION = os.environ.get("HOME_REGION") or LOCATION              # where Leasyd's data lives
 LOCATIONS = {"us-east-1": "N. Virginia", "eu-west-2": "London"}     # each has an obs-synthetics-run (and -browser)
 DEFAULT_LOCATIONS = ["us-east-1"]
+BROWSER_LOCATIONS = ["us-east-1"]     # where obs-synthetics-browser is deployed (London: HTTP checks for now)
 MAX_CHECKS = int(os.environ.get("MAX_CHECKS_PER_TENANT", "20"))
 FREQUENCIES = (1, 5, 15, 30, 45, 60)            # minutes
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
@@ -237,6 +238,8 @@ def validate(body):
     check = {"type": kind, "name": name, "frequency": frequency, "timeout_ms": timeout_ms, "variables": variables,
              "steps": out, "enabled": bool(body.get("enabled", True)), "locations": [loc for loc in LOCATIONS if loc in locations]}
     if kind == "browser":
+        if any(loc not in BROWSER_LOCATIONS for loc in check["locations"]):
+            raise Refused(f"locations: browser checks run from {' and '.join(LOCATIONS[loc] for loc in BROWSER_LOCATIONS)} only for now")
         if out[0]["action"] != "navigate":
             raise Refused("step 1: a browser check starts by opening a URL (navigate)")
         device, shots = body.get("device") or "desktop", body.get("screenshots") or "failure"
@@ -1131,7 +1134,7 @@ def tick(event, context):
     browser_n, clients = 0, {}
     for loc, group_ in runs.items():
         http_ = [i for i in group_ if i.get("type", "http") != "browser"]
-        browser_ = [i for i in group_ if i.get("type") == "browser"]
+        browser_ = [i for i in group_ if i.get("type") == "browser"] if loc in BROWSER_LOCATIONS else []
         browser_n += len(browser_)
         for group, size in ((http_, BATCH), (browser_, BROWSER_BATCH)):
             for i in range(0, len(group), size):

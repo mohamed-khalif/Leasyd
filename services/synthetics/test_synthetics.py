@@ -613,6 +613,26 @@ def test_tick_sends_each_check_to_the_runner_of_each_of_its_locations(aws, monke
     assert sorted(invoked) == [("eu-west-2", "obs-synthetics-run", ["both", "london"]), ("us-east-1", "obs-synthetics-run", ["both", "us"])]
 
 
+def test_browser_checks_run_from_n_virginia_only_for_now(aws, monkeypatch):
+    status, e = call("acme", "POST", "/v1/app/checks", {**browser_settings(locations=["us-east-1", "eu-west-2"]), "secrets": {"password": PASSWORD}})
+    assert status == 400 and "browser checks run from N. Virginia only" in e["error"]
+    status, b = call("acme", "POST", "/v1/app/checks", {**browser_settings(frequency=1), "secrets": {"password": PASSWORD}})
+    assert status in (200, 201) and b["locations"] == ["us-east-1"]
+    # one stored before the rule (or by hand) still never goes to a location with no browser
+    synthetics.table().update_item(Key={"pk": f"check#acme#{b['id']}"},
+                                   UpdateExpression="SET locations = :l", ExpressionAttributeValues={":l": ["us-east-1", "eu-west-2"]})
+    invoked = []
+
+    def client(name, region_name=None, **_):
+        class L:
+            def invoke(self, **kw):
+                invoked.append(region_name)
+        return L()
+    monkeypatch.setattr(synthetics.boto3, "client", client)
+    synthetics.tick({}, None)
+    assert invoked == ["us-east-1"]
+
+
 def test_tick_carries_on_when_a_location_is_unreachable(aws, monkeypatch):
     call("acme", "POST", "/v1/app/checks", settings(name="both", frequency=1, locations=["us-east-1", "eu-west-2"]))
     invoked = []
